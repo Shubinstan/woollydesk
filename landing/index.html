@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="uk">
+<html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>WoollyDesk — Затишна овеча ферма на робочому столі Mac</title>
+  <title>WoollyDesk — Cozy Sheep Farm on Your Mac Desktop</title>
   <link rel="icon" type="image/svg+xml" href="./play/brand/favicon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -207,23 +207,6 @@
       display: block;
       border-top: 2px solid var(--ink);
     }
-    .sheep-walk {
-      display: flex;
-      align-items: flex-end;
-      gap: 18px;
-      margin: 14px 0 18px;
-    }
-    .sheep-walk figure {
-      margin: 0;
-      text-align: center;
-      font: 700 1.3rem var(--hand);
-    }
-    .sheep-walk img {
-      height: 76px;
-      cursor: pointer;
-      transition: transform 0.2s;
-    }
-    .sheep-walk img:hover { transform: translateY(-6px) rotate(-3deg); }
   </style>
 </head>
 <body>
@@ -235,41 +218,27 @@
       </a>
       <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
         <div class="lang-pills">
-          <button type="button" class="lang-btn active" data-lang="uk">УКР</button>
+          <button type="button" class="lang-btn active" data-lang="en">EN</button>
+          <button type="button" class="lang-btn" data-lang="uk">УКР</button>
           <button type="button" class="lang-btn" data-lang="pl">POL</button>
-          <button type="button" class="lang-btn" data-lang="ru">РУС</button>
         </div>
         <a class="btn ghost" href="./play/" style="padding: 6px 14px; font-size: 0.9rem;" data-i18n="tryOnline">
-          ✨ Спробувати онлайн
+          ✨ Try Online
         </a>
       </div>
     </header>
 
-    <span class="eyebrow" data-i18n="eyebrow">для MacBook Apple Silicon (M1 / M2 / M3 / M4)</span>
-    <h1 data-i18n="heroTitle">Затишна овеча ферма прямо на твоєму робочому столі</h1>
+    <span class="eyebrow" data-i18n="eyebrow">for MacBook Apple Silicon (M1 / M2 / M3 / M4)</span>
+    <h1 data-i18n="heroTitle">A cozy little sheep farm right on your desktop</h1>
     <p class="lede" data-i18n="heroLede">
-      Овечки <b>Vitalii</b> та <b>Diana</b> живуть на шпалерах позаду відкритих вікон, скубуть травичку,
-      сплять уночі під теплими ліхтарями та зовсім не витрачають заряд батареї, поки ти працюєш.
+      Fluffy sheep live on your wallpaper behind open windows — grazing in the meadow,
+      sleeping under warm lanterns at night, and using zero battery while you work.
     </p>
 
     <div class="badges">
-      <span data-i18n="b1">✓ Вага лише 7.5 МБ (нативний Swift під M1)</span>
-      <span data-i18n="b2">✓ 0% навантаження, коли відкритий браузер або закритий Mac</span>
-      <span data-i18n="b3">✓ Без реклами, акаунтів та автозапуску</span>
-    </div>
-
-    <div class="sheep-walk">
-      <figure>
-        <img src="./play/assets/sheep_brown_idle.webp" alt="Vitalii" onclick="this.src='./play/assets/sheep_brown_jump.webp'; setTimeout(()=>this.src='./play/assets/sheep_brown_happy.webp',450)" />
-        <figcaption>Vitalii</figcaption>
-      </figure>
-      <figure>
-        <img src="./play/assets/heart.webp" alt="" style="height: 28px; margin-bottom: 36px;" />
-      </figure>
-      <figure>
-        <img src="./play/assets/sheep_white_idle.webp" alt="Diana" style="transform: scaleX(-1);" onclick="this.src='./play/assets/sheep_white_jump.webp'; setTimeout(()=>this.src='./play/assets/sheep_white_happy.webp',450)" />
-        <figcaption>Diana</figcaption>
-      </figure>
+      <span data-i18n="b1">✓ Only 7.5 MB (native Swift for Apple Silicon M1)</span>
+      <span data-i18n="b2">✓ 0% CPU/GPU load when covered by apps or asleep</span>
+      <span data-i18n="b3">✓ No ads, accounts, or background bloat</span>
     </div>
 
     <!-- STEP-BY-STEP INSTALL CARD -->
@@ -343,11 +312,41 @@
 
   <script>
     const DICT = {
+      en: {
+        pageTitle: 'WoollyDesk — Cozy Sheep Farm on Your Mac Desktop',
+        tryOnline: '✨ Try Online',
+        eyebrow: 'for MacBook Apple Silicon (M1 / M2 / M3 / M4)',
+        heroTitle: 'A cozy little sheep farm right on your desktop',
+        heroLede: 'Fluffy sheep live on your wallpaper behind open windows — grazing in the meadow, sleeping under warm lanterns at night, and using zero battery while you work.',
+        b1: '✓ Only 7.5 MB (native Swift for Apple Silicon M1)',
+        b2: '✓ 0% CPU/GPU load when covered by apps or asleep',
+        b3: '✓ No ads, accounts, or background bloat',
+        installCardBar: 'Install on MacBook M1 in 10 seconds',
+        way1Title: 'Option 1 (Fastest — one-step install without macOS security prompts)',
+        way1Step1: 'Click the yellow <b>“Copy”</b> button next to the command below.',
+        way1Step2: 'Press <kbd>⌘ Cmd</kbd> + <kbd>Space</kbd> on your MacBook, type <b>Terminal</b>, and press <kbd>Enter</kbd>.',
+        way1Step3: 'Paste the command (<kbd>⌘ Cmd</kbd> + <kbd>V</kbd>) and press <kbd>Enter</kbd> — the farm installs automatically into <b>Applications</b> and appears right on your desktop!',
+        copyBtn: '📋 Copy',
+        copiedBtn: '✓ Copied!',
+        way2Title: 'Option 2 (Classic WoollyDesk.dmg installer)',
+        way2Desc: 'Download <code>WoollyDesk.dmg</code>, open it in Downloads, and double-click <b>Open WoollyDesk (First Time)</b> — it moves the app to Applications and launches it automatically.',
+        dmgBtn: '⬇️ Download WoollyDesk.dmg (7.5 MB)',
+        previewBtn: '🐑 Open Live Browser Preview',
+        useTitle: '⛅ Controls & MacBook M1 Battery Care',
+        use1: 'No extra Dock icon — look for the little <b>cloud-and-sun icon ⛅</b> in your top Mac menu bar (near the clock) and two round buttons on the edge of your desktop.',
+        use2: 'All your desktop files and folders work normally — clicks on the grass pass right through to Finder, and icons always stay clearly visible.',
+        use3: '<b>Battery-friendly on MacBook M1:</b> whenever a browser or fullscreen app covers your desktop, or when you close the lid, rendering automatically drops to <b>0% CPU/GPU</b>.',
+        remTitle: '🧹 How to Pause, Quit, or Uninstall',
+        rem1: '<b>Pause or quit anytime:</b> click the <b>⛅</b> icon in the top menu bar → <b>Pause Farm (0% CPU)</b> or <b>Quit WoollyDesk</b>.',
+        rem2: '<b>1-click clean uninstall:</b> click <b>⛅</b> in the top menu bar → <b>Uninstall WoollyDesk…</b> (or drag <code>WoollyDesk</code> from <i>Applications</i> to the <i>Trash</i>).',
+        rem3: 'Or remove everything cleanly with one Terminal command (restores default folder icons and removes all app files):',
+      },
       uk: {
+        pageTitle: 'WoollyDesk — Затишна овеча ферма на робочому столі Mac',
         tryOnline: '✨ Спробувати онлайн',
         eyebrow: 'для MacBook Apple Silicon (M1 / M2 / M3 / M4)',
         heroTitle: 'Затишна овеча ферма прямо на твоєму робочому столі',
-        heroLede: 'Овечки <b>Vitalii</b> та <b>Diana</b> живуть на шпалерах позаду відкритих вікон, скубуть травичку, сплять уночі під теплими ліхтарями та зовсім не витрачають заряд батареї, поки ти працюєш.',
+        heroLede: 'Пухнасті овечки живуть на шпалерах позаду відкритих вікон, скубуть травичку, сплять уночі під теплими ліхтарями та зовсім не витрачають заряд батареї, поки ти працюєш.',
         b1: '✓ Вага лише 7.5 МБ (нативний Swift під M1)',
         b2: '✓ 0% навантаження, коли відкритий браузер або закритий Mac',
         b3: '✓ Без реклами, акаунтів та автозапуску',
@@ -372,10 +371,11 @@
         rem3: 'Або видали однією командою в Terminal (повертає стандартні іконки тек і стирає всі файли без сліду):',
       },
       pl: {
+        pageTitle: 'WoollyDesk — Przytulna farma owieczek na pulpicie Maca',
         tryOnline: '✨ Wypróbuj online',
         eyebrow: 'dla MacBooka Apple Silicon (M1 / M2 / M3 / M4)',
         heroTitle: 'Przytulna farma owieczek prosto na Twoim pulpicie',
-        heroLede: 'Owieczki <b>Vitalii</b> i <b>Diana</b> mieszkają na tapecie za otwartymi oknami, skubią trawkę, śpią w nocy pod ciepłymi latarniami i nie zużywają baterii podczas pracy.',
+        heroLede: 'Puszyste owieczki mieszkają na tapecie za otwartymi oknami, skubią trawkę, śpią w nocy pod ciepłymi latarniami i nie zużywają baterii podczas pracy.',
         b1: '✓ Tylko 7.5 MB (natywny Swift dla M1)',
         b2: '✓ 0% obciążenia, gdy otwarta jest przeglądarka lub Mac jest uśpiony',
         b3: '✓ Bez reklam, kont i autostartu',
@@ -398,52 +398,29 @@
         rem1: '<b>Tymczasowe wyłączenie:</b> kliknij ikonkę <b>⛅</b> na górnym pasku → <b>Pause Farm (0% CPU)</b> lub <b>Quit WoollyDesk</b>.',
         rem2: '<b>Usunięcie 1 kliknięciem z menu:</b> kliknij <b>⛅</b> na górnym pasku → <b>Uninstall WoollyDesk…</b> (lub przeciągnij <code>WoollyDesk</code> z folderu <i>Applications</i> do <i>Kosza</i>).',
         rem3: 'Możesz też usunąć wszystko jednym poleceniem w Terminalu (przywraca zwykłe ikony folderów i usuwa pliki):',
-      },
-      ru: {
-        tryOnline: '✨ Попробовать онлайн',
-        eyebrow: 'для MacBook Apple Silicon (M1 / M2 / M3 / M4)',
-        heroTitle: 'Уютная овечья ферма прямо на твоём рабочем столе',
-        heroLede: 'Овечки <b>Vitalii</b> и <b>Diana</b> живут на обоях позади открытых окон, щиплют травку, спят ночью под тёплыми фонарями и совсем не тратят заряд батареи во время работы.',
-        b1: '✓ Вес всего 7.5 МБ (нативный Swift под M1)',
-        b2: '✓ 0% нагрузки, когда открыт браузер или закрыта крышка Mac',
-        b3: '✓ Без рекламы, аккаунтов и скрытых служб',
-        installCardBar: 'Как установить на MacBook M1 за 10 секунд',
-        way1Title: 'Способ 1 (Самый простой — без окон предупреждений macOS)',
-        way1Step1: 'Нажми жёлтую кнопку <b>«Скопировать»</b> справа от команды ниже.',
-        way1Step2: 'Нажми на клавиатуре MacBook <kbd>⌘ Cmd</kbd> + <kbd>Пробел</kbd>, напиши <b>Terminal</b> и нажми <kbd>Enter</kbd>.',
-        way1Step3: 'Вставь команду (<kbd>⌘ Cmd</kbd> + <kbd>V</kbd>) и нажми <kbd>Enter</kbd> — ферма сама установится в <b>Программы (Applications)</b> и сразу появится на рабочем столе!',
-        copyBtn: '📋 Скопировать',
-        copiedBtn: '✓ Скопировано!',
-        way2Title: 'Способ 2 (Классический файл WoollyDesk.dmg)',
-        way2Desc: 'Скачай файл <code>WoollyDesk.dmg</code>, открой его в «Загрузках» и дважды кликни по <b>Open WoollyDesk (First Time)</b> — он сам перенесёт программу в Applications и запустит её.',
-        dmgBtn: '⬇️ Скачать WoollyDesk.dmg (7.5 МБ)',
-        previewBtn: '🐑 Открыть онлайн-превью в браузере',
-        useTitle: '⛅ Где искать управление и не садит ли батарею?',
-        use1: 'У приложения <b>нет лишней иконки в Dock</b> — ищи маленькую иконку <b>облачка с солнышком ⛅</b> в верхней строке меню Mac (рядом с часами) и две круглые кнопки слева у края экрана.',
-        use2: 'Все файлы и папки на рабочем столе работают как обычно — клики по траве проходят сквозь ферму.',
-        use3: '<b>Бережёт батарею MacBook M1:</b> когда поверх рабочего стола открыт браузер или фильм, либо закрыта крышка ноутбука — отрисовка сама засыпает в <b>0% нагрузки</b>.',
-        remTitle: '🧹 Как выключить или полностью удалить утилиту?',
-        rem1: '<b>Временно выключить:</b> нажми на иконку <b>⛅</b> в верхнем меню → <b>Pause Farm (0% CPU)</b> или <b>Quit WoollyDesk</b>.',
-        rem2: '<b>Удалить в 1 клик прямо из меню:</b> нажми на <b>⛅</b> в верхнем меню → <b>Uninstall WoollyDesk…</b> (либо просто перетащи <code>WoollyDesk</code> из папки <i>Программы / Applications</i> в <i>Корзину</i>).',
-        rem3: 'Либо удали одной командой в Terminal (возвращает стандартные иконки папок и стирает все файлы без следа):',
       }
     };
 
-    let curLang = 'uk';
-    const nav = (navigator.language || '').toLowerCase();
-    if (nav.startsWith('pl')) curLang = 'pl';
-    else if (nav.startsWith('ru')) curLang = 'ru';
+    let curLang = 'en';
+    const browserLangs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || 'en'])
+      .map(l => String(l).toLowerCase());
+    for (const l of browserLangs) {
+      if (l.startsWith('uk')) { curLang = 'uk'; break; }
+      if (l.startsWith('pl')) { curLang = 'pl'; break; }
+      if (l.startsWith('en')) { curLang = 'en'; break; }
+    }
 
     function applyLang(lang) {
-      curLang = lang;
-      document.documentElement.lang = lang;
-      const t = DICT[lang] || DICT.uk;
+      curLang = DICT[lang] ? lang : 'en';
+      document.documentElement.lang = curLang;
+      const t = DICT[curLang];
+      document.title = t.pageTitle;
       document.querySelectorAll('[data-i18n]').forEach(el => {
         const k = el.getAttribute('data-i18n');
         if (t[k]) el.innerHTML = t[k];
       });
       document.querySelectorAll('.lang-btn').forEach(b => {
-        b.classList.toggle('active', b.dataset.lang === lang);
+        b.classList.toggle('active', b.dataset.lang === curLang);
       });
     }
 

@@ -287,9 +287,14 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
     });
   }
 
-  // First two sheep: Vitalii & Diana! Plus a little friend Biscuit
+  const isOnlinePagesDemo =
+    typeof window !== 'undefined' &&
+    !window.webkit?.messageHandlers?.woollyNative &&
+    window.location.hostname.endsWith('github.io');
+
+  // First two sheep: Vitalii & Diana in the installed utility (unspoiled on public Pages demo!)
   const vitalii = createSheep({
-    name: 'Vitalii',
+    name: isOnlinePagesDemo ? 'Toffee' : 'Vitalii',
     color: 'brown',
     gender: 'ram',
     personality: 'playful',
@@ -301,7 +306,7 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
   vitalii.dir = 1;
 
   const diana = createSheep({
-    name: 'Diana',
+    name: isOnlinePagesDemo ? 'Clover' : 'Diana',
     color: 'white',
     gender: 'ewe',
     personality: 'social',

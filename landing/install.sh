@@ -35,5 +35,5 @@ open "/Applications/WoollyDesk.app"
 
 echo ""
 echo "  ✨ Ready! Look for the cloud-and-sun icon in your top menu bar,"
-echo "     and minimize your windows to meet Vitalii & Diana on your desktop!"
+echo "     and minimize your windows to see your new sheep farm on your desktop!"
 echo ""
