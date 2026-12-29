@@ -10,14 +10,13 @@ permissions:
   pages: write
   id-token: write
 
-concurrency:
-  group: "woollydesk-ci"
-  cancel-in-progress: true
-
 jobs:
-  build-macos-arm64:
-    name: Compile Native macOS Apple Silicon (M1) & Deploy Page
-    runs-on: macos-latest
+  deploy-pages:
+    name: Deploy Install Website & Live Web Preview (GitHub Pages)
+    runs-on: ubuntu-latest
+    concurrency:
+      group: "woollydesk-pages"
+      cancel-in-progress: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,25 +27,12 @@ jobs:
           node-version: 22
           cache: npm
 
-      - name: Install dependencies
-        run: npm ci || npm install
-
-      - name: Build Native WoollyDesk.app & WoollyDesk.dmg (arm64 M1)
+      - name: Install dependencies & build web preview
         run: |
-          chmod +x macos/build_macos.sh
-          ./macos/build_macos.sh
+          npm ci || npm install
+          npm run build
 
-      - name: Publish macOS M1 Installer to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: latest
-          name: "WoollyDesk for macOS (Apple Silicon M1/M2/M3)"
-          make_latest: true
-          files: |
-            macos/build/WoollyDesk.dmg
-            macos/build/WoollyDesk-macOS-M1.zip
-
-      - name: Prepare GitHub Pages Install Website & Live Web Preview
+      - name: Assemble GitHub Pages site
         run: |
           OWNER_LC=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
           REPO_NAME="${{ github.event.repository.name }}"
@@ -74,3 +60,57 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+  build-macos-arm64:
+    name: Build Native macOS M1 (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel, macos-26]
+    steps:
+      - name: Skip if release already built for this commit
+        id: check_done
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ASSETS=$(gh release view latest --json assets --jq '.assets | length' 2>/dev/null || echo "0")
+          BODY=$(gh release view latest --json body --jq '.body' 2>/dev/null || echo "")
+          if [ "$ASSETS" -ge 2 ] && echo "$BODY" | grep -q "${{ github.sha }}"; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository
+        if: steps.check_done.outputs.skip != 'true'
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        if: steps.check_done.outputs.skip != 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.check_done.outputs.skip != 'true'
+        run: npm ci || npm install
+
+      - name: Build Native WoollyDesk.app & WoollyDesk.dmg (arm64 M1)
+        if: steps.check_done.outputs.skip != 'true'
+        run: |
+          chmod +x macos/build_macos.sh
+          ./macos/build_macos.sh
+
+      - name: Publish macOS M1 Installer to GitHub Releases
+        if: steps.check_done.outputs.skip != 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "WoollyDesk for macOS (Apple Silicon M1/M2/M3)"
+          body: "Native Apple Silicon (arm64) build from commit ${{ github.sha }}"
+          make_latest: true
+          files: |
+            macos/build/WoollyDesk.dmg
+            macos/build/WoollyDesk-macOS-M1.zip
