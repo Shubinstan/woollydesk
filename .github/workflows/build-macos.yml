@@ -11,12 +11,9 @@ permissions:
   id-token: write
 
 jobs:
-  deploy-pages:
-    name: Deploy Install Website & Live Web Preview (GitHub Pages)
+  build-pages:
+    name: Build Install Website & Live Web Preview
     runs-on: ubuntu-latest
-    concurrency:
-      group: "woollydesk-pages"
-      cancel-in-progress: true
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -58,6 +55,17 @@ jobs:
         with:
           path: site_out
 
+  deploy-pages:
+    name: Deploy to GitHub Pages
+    needs: build-pages
+    runs-on: ubuntu-latest
+    concurrency:
+      group: "woollydesk-pages"
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
