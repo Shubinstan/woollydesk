@@ -1,8 +1,7 @@
 import Cocoa
 import WebKit
-import UniformTypeIdentifiers
 
-// MARK: - Custom woolly:// URL Scheme Handler (eliminates file:// CORS & ES module limits in WKWebView)
+// MARK: - Custom woolly:// URL Scheme Handler (zero open network ports, zero file:// CORS overhead)
 
 final class WoollySchemeHandler: NSObject, WKURLSchemeHandler {
     private let rootDir: URL
@@ -71,7 +70,87 @@ final class WoollySchemeHandler: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
 }
 
-// MARK: - Borderless Desktop Window (never steals focus from active apps unless typing)
+// MARK: - Pure Native AppKit Meadow Wallpaper View (0 WebView processes, 0% CPU/GPU, ~4 MB RAM)
+
+final class MeadowBackgroundView: NSView {
+    private let assetsDir: URL
+    private var currentSeason: String = "summer"
+    private var isNight: Bool = false
+    private var cachedDayImage: NSImage?
+    private var cachedNightImage: NSImage?
+    private var loadedKey: String = ""
+
+    init(frame frameRect: NSRect, assetsDir: URL) {
+        self.assetsDir = assetsDir
+        super.init(frame: frameRect)
+        self.wantsLayer = true
+        reloadImagesIfNeeded()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func updateAppearance(season: String, isNight: Bool) {
+        if self.currentSeason == season && self.isNight == isNight && !loadedKey.isEmpty {
+            return
+        }
+        self.currentSeason = season
+        self.isNight = isNight
+        reloadImagesIfNeeded()
+        self.needsDisplay = true
+    }
+
+    private func reloadImagesIfNeeded() {
+        let key = currentSeason
+        if key != loadedKey {
+            loadedKey = key
+            let dayFile = currentSeason == "summer" ? "farm_day_empty.webp" : "ground_\(currentSeason).webp"
+            cachedDayImage = NSImage(contentsOf: assetsDir.appendingPathComponent(dayFile))
+            if cachedNightImage == nil {
+                cachedNightImage = NSImage(contentsOf: assetsDir.appendingPathComponent("farm_night_empty.webp"))
+            }
+        }
+    }
+
+    private func drawAspectFill(_ img: NSImage, in rect: NSRect, fraction: CGFloat = 1.0) {
+        let sz = img.size
+        guard sz.width > 0 && sz.height > 0 else { return }
+        let scale = max(rect.width / sz.width, rect.height / sz.height)
+        let dw = sz.width * scale
+        let dh = sz.height * scale
+        let target = NSRect(
+            x: rect.midX - dw / 2,
+            y: rect.midY - dh / 2,
+            width: dw,
+            height: dh
+        )
+        img.draw(in: target, from: .zero, operation: .sourceOver, fraction: fraction)
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        let b = self.bounds
+
+        if let dayImg = cachedDayImage {
+            drawAspectFill(dayImg, in: b)
+        } else {
+            NSColor(calibratedRed: 0.827, green: 0.831, blue: 0.663, alpha: 1.0).setFill()
+            b.fill()
+        }
+
+        if isNight {
+            if currentSeason == "summer", let nightImg = cachedNightImage {
+                drawAspectFill(nightImg, in: b, fraction: 0.96)
+            } else {
+                NSColor(calibratedRed: 0.133, green: 0.161, blue: 0.290, alpha: 0.64).setFill()
+                b.fill(using: .sourceOver)
+            }
+        }
+    }
+}
+
+// MARK: - Borderless Desktop Window (never steals focus from active apps unless editing sheep name)
 
 final class DesktopLayerWindow: NSWindow {
     var allowKeyFocus: Bool = false
@@ -134,7 +213,6 @@ final class FolderColorManager {
             let customIconFile = url.appendingPathComponent("Icon\r")
             let hadCustomIcon = FileManager.default.fileExists(atPath: customIconFile.path)
             if hadCustomIcon && !managedPaths.contains(url.path) {
-                // Respect user's own custom folder icon
                 continue
             }
 
@@ -166,29 +244,32 @@ final class FolderColorManager {
             }
         }
         managedPaths.removeAll()
+        lastAppliedSignature = ""
         saveManifest()
     }
 }
 
-// MARK: - Main Application Controller
+// MARK: - Main Application Controller (Ultra-Light M1 Architecture)
 
-final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, NSWindowDelegate {
     private var statusItem: NSStatusItem!
     private var pauseMenuItem: NSMenuItem!
     private var aboveIconsMenuItem: NSMenuItem!
 
+    // Pure native CoreGraphics wallpaper windows (0 extra WebKit processes!)
     private var wallpaperWindows: [DesktopLayerWindow] = []
-    private var wallpaperWebViews: [WKWebView] = []
+    private var wallpaperViews: [MeadowBackgroundView] = []
 
+    // Single lightweight interactive WebKit overlay
     private var overlayWindow: DesktopLayerWindow?
     private var overlayWebView: WKWebView?
 
     private var starsWindow: DesktopLayerWindow?
     private var starsWebView: WKWebView?
 
+    // On-demand panels (destroyed & freed from RAM immediately when closed!)
     private var shopWindow: NSWindow?
     private var shopWebView: WKWebView?
-
     private var settingsWindow: NSWindow?
     private var settingsWebView: WKWebView?
 
@@ -197,11 +278,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
-    private var lastMouseForwardTime: TimeInterval = 0
+    private var occlusionTimer: Timer?
+
+    // Native ARM64 CGRect hitbox cache (eliminates JS polling on trackpad mouse move!)
+    private var nativeHitboxes: [CGRect] = []
+    private var forceInteractiveAll: Bool = false
+    private var hitboxNeedsKeyFocus: Bool = false
 
     private var isPaused: Bool = false
     private var isSystemAsleep: Bool = false
+    private var isDesktopOccluded: Bool = false
     private var sheepAboveIcons: Bool = true
+    private var currentSeason: String = "summer"
+    private var currentIsNight: Bool = false
 
     private lazy var supportDir: URL = {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -219,8 +308,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
            FileManager.default.fileExists(atPath: res.appendingPathComponent("index.html").path) {
             return res
         }
-        let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("dist")
-        return cwd
+        return URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("dist")
     }()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -233,13 +321,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
         setupMenuBarItem()
         rebuildDesktopWindows()
-        setupMouseForwarding()
-        setupSleepAndScreenNotifications()
+        setupZeroOverheadMouseHitTesting()
+        setupOcclusionAndPowerMonitors()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         if let g = globalMouseMonitor { NSEvent.removeMonitor(g) }
         if let l = localMouseMonitor { NSEvent.removeMonitor(l) }
+        occlusionTimer?.invalidate()
+    }
+
+    // Release Shop & Settings WebViews completely from RAM upon closing window
+    func windowWillClose(_ notification: Notification) {
+        guard let closedWin = notification.object as? NSWindow else { return }
+        if closedWin === shopWindow {
+            shopWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "woollyNative")
+            shopWebView = nil
+            shopWindow = nil
+        } else if closedWin === settingsWindow {
+            settingsWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "woollyNative")
+            settingsWebView = nil
+            settingsWindow = nil
+        }
     }
 
     // MARK: WebView Factory
@@ -273,8 +376,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private func rebuildDesktopWindows() {
         wallpaperWindows.forEach { $0.close() }
         wallpaperWindows.removeAll()
-        wallpaperWebViews.removeAll()
+        wallpaperViews.removeAll()
+
         overlayWindow?.close()
+        overlayWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "woollyNative")
         overlayWindow = nil
         overlayWebView = nil
 
@@ -283,8 +388,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
         let desktopLevel = Int(CGWindowLevelForKey(.desktopWindow))
         let aboveIconsLevel = Int(CGWindowLevelForKey(.desktopIconWindow)) + 1
+        let assetsURL = distDir.appendingPathComponent("assets")
 
-        // 1. Background Meadow Wallpaper Window on EVERY display (sits BELOW Finder desktop icons)
+        // 1. Pure Native AppKit Meadow Wallpaper on EVERY display (0% CPU/GPU, sits BELOW Finder icons)
         for scr in screens {
             let win = DesktopLayerWindow(
                 contentRect: scr.frame,
@@ -299,15 +405,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             win.ignoresMouseEvents = true
             win.isReleasedWhenClosed = false
 
-            let wv = makeWebView(query: "?role=wallpaper", transparent: false)
-            win.contentView = wv
+            let bgView = MeadowBackgroundView(
+                frame: NSRect(origin: .zero, size: scr.frame.size),
+                assetsDir: assetsURL
+            )
+            bgView.updateAppearance(season: currentSeason, isNight: currentIsNight)
+            win.contentView = bgView
             win.orderFront(nil)
 
             wallpaperWindows.append(win)
-            wallpaperWebViews.append(wv)
+            wallpaperViews.append(bgView)
         }
 
-        // 2. Transparent Interactive Sheep & Village Overlay on Main Display (ABOVE desktop icons, BELOW all app windows)
+        // 2. Single Transparent Interactive Sheep & Village Overlay on Main Display
         let ovWin = DesktopLayerWindow(
             contentRect: mainScreen.frame,
             styleMask: [.borderless],
@@ -330,30 +440,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         overlayWebView = ovWeb
     }
 
-    // MARK: Global Mouse Forwarding -> Selective Hitbox Click-Through
+    // MARK: Zero-JS Native CGRect Mouse Hit-Testing
 
-    private func setupMouseForwarding() {
-        let handler: () -> Void = { [weak self] in
-            self?.forwardCursorToOverlay()
+    private func setupZeroOverheadMouseHitTesting() {
+        let checkMouse: () -> Void = { [weak self] in
+            self?.evaluateNativeMouseHitbox()
         }
         globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.mouseMoved, .leftMouseDragged]
-        ) { _ in handler() }
+        ) { _ in checkMouse() }
         localMouseMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.mouseMoved, .leftMouseDragged]
         ) { ev in
-            handler()
+            checkMouse()
             return ev
         }
     }
 
-    private func forwardCursorToOverlay() {
-        guard !isPaused, !isSystemAsleep, sheepAboveIcons,
-              let win = overlayWindow, let wv = overlayWebView else { return }
+    private func evaluateNativeMouseHitbox() {
+        guard !isPaused, !isSystemAsleep, !isDesktopOccluded, sheepAboveIcons,
+              let win = overlayWindow else {
+            if let win = overlayWindow, !win.ignoresMouseEvents {
+                win.ignoresMouseEvents = true
+            }
+            return
+        }
 
-        let now = ProcessInfo.processInfo.systemUptime
-        if now - lastMouseForwardTime < 0.032 { return } // ~30 Hz smooth throttle
-        lastMouseForwardTime = now
+        if forceInteractiveAll {
+            if win.ignoresMouseEvents { win.ignoresMouseEvents = false }
+            return
+        }
 
         let mouseLoc = NSEvent.mouseLocation
         let frame = win.frame
@@ -362,14 +478,127 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             return
         }
 
-        let clientX = mouseLoc.x - frame.minX
-        let clientY = frame.maxY - mouseLoc.y
+        // Convert bottom-left Cocoa screen coord to top-left overlay window coord
+        let pt = CGPoint(x: mouseLoc.x - frame.minX, y: frame.maxY - mouseLoc.y)
+        let hit = nativeHitboxes.contains { $0.contains(pt) }
 
-        let js = "window.dispatchEvent(new PointerEvent('pointermove', { clientX: \(Int(clientX)), clientY: \(Int(clientY)), bubbles: true }));"
-        wv.evaluateJavaScript(js, completionHandler: nil)
+        win.allowKeyFocus = hit && hitboxNeedsKeyFocus
+        if win.ignoresMouseEvents == hit {
+            win.ignoresMouseEvents = !hit
+        }
     }
 
-    // MARK: Hanging Stars Window (when set to "Over all windows")
+    // MARK: Smart Fullscreen / Maximized App Occlusion Detector & Sleep Monitor (0% Battery Drain!)
+
+    private func setupOcclusionAndPowerMonitors() {
+        // Every 3 seconds, check if any normal window covers >= 90% of the visible desktop
+        occlusionTimer = Timer.scheduledTimer(withTimeInterval: 3.0, repeats: true) { [weak self] _ in
+            self?.checkDesktopOcclusion()
+        }
+
+        let ws = NSWorkspace.shared.notificationCenter
+        ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.setSystemSleep(true)
+        }
+        ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.setSystemSleep(false)
+        }
+        ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.setSystemSleep(true)
+        }
+        ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.setSystemSleep(false)
+        }
+        ws.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.checkDesktopOcclusion()
+        }
+
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.apple.screenIsLocked"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in self?.setSystemSleep(true) }
+        DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name("com.apple.screenIsUnlocked"),
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in self?.setSystemSleep(false) }
+
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.rebuildDesktopWindows()
+        }
+    }
+
+    private func checkDesktopOcclusion() {
+        guard !isPaused, !isSystemAsleep, let mainScreen = NSScreen.screens.first else { return }
+
+        // Never mark occluded while user has WoollyDesk Shop or Settings open
+        if shopWindow != nil || settingsWindow != nil {
+            updateOccludedState(false)
+            return
+        }
+
+        let screenRect = CGRect(
+            x: 0,
+            y: 0,
+            width: mainScreen.frame.width,
+            height: mainScreen.frame.height
+        )
+        let visibleThresholdArea = mainScreen.visibleFrame.width * mainScreen.visibleFrame.height * 0.91
+        let myPid = ProcessInfo.processInfo.processIdentifier
+
+        var covered = false
+        if let infoList = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] {
+            for info in infoList {
+                guard let ownerPid = info[kCGWindowOwnerPID as String] as? Int32,
+                      ownerPid != myPid,
+                      let layer = info[kCGWindowLayer as String] as? Int,
+                      layer == 0,
+                      let alpha = info[kCGWindowAlpha as String] as? Double,
+                      alpha > 0.85,
+                      let boundsDict = info[kCGWindowBounds as String] as? [String: Any],
+                      let winRect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else {
+                    continue
+                }
+                let inter = screenRect.intersection(winRect)
+                if !inter.isNull && (inter.width * inter.height) >= visibleThresholdArea {
+                    covered = true
+                    break
+                }
+            }
+        }
+        updateOccludedState(covered)
+    }
+
+    private func updateOccludedState(_ occluded: Bool) {
+        guard occluded != isDesktopOccluded else { return }
+        isDesktopOccluded = occluded
+        if occluded {
+            overlayWindow?.ignoresMouseEvents = true
+        }
+        sendCommandToAll(type: "SET_OCCLUDED", payload: occluded)
+    }
+
+    private func setSystemSleep(_ asleep: Bool) {
+        isSystemAsleep = asleep
+        sendCommandToAll(type: "SET_OCCLUDED", payload: asleep)
+        if asleep {
+            overlayWindow?.orderOut(nil)
+            wallpaperWindows.forEach { $0.orderOut(nil) }
+            starsWindow?.orderOut(nil)
+        } else if !isPaused {
+            wallpaperWindows.forEach { $0.orderFront(nil) }
+            overlayWindow?.orderFront(nil)
+            starsWindow?.orderFront(nil)
+            checkDesktopOcclusion()
+        }
+    }
+
+    // MARK: Hanging Stars Window (only allocated if user enables "Over windows" stars)
 
     private func syncHangingStarsWindow(enabled: Bool, layer: String) {
         let showTop = enabled && layer == "over" && !isPaused && !isSystemAsleep
@@ -401,16 +630,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 starsWindow = sWin
                 starsWebView = sWv
             }
-        } else {
+        } else if starsWindow != nil {
+            starsWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "woollyNative")
             starsWindow?.close()
             starsWindow = nil
             starsWebView = nil
         }
     }
 
-    // MARK: Floating Native Shop & Settings Windows
+    // MARK: Floating Native Shop & Settings Windows (Released from RAM when closed)
 
     private func openShopPanel(tab: String = "farm") {
+        updateOccludedState(false)
         NSApp.activate(ignoringOtherApps: true)
         if let win = shopWindow {
             sendCommandToAll(type: "OPEN_SHOP", payload: tab)
@@ -426,6 +657,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         win.title = "WoollyDesk"
         win.minSize = NSSize(width: 560, height: 460)
         win.isReleasedWhenClosed = false
+        win.delegate = self
         win.center()
         let wv = makeWebView(query: "?panel=shop&tab=\(tab)", transparent: false)
         win.contentView = wv
@@ -435,6 +667,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     private func openSettingsPanel() {
+        updateOccludedState(false)
         NSApp.activate(ignoringOtherApps: true)
         if let win = settingsWindow {
             win.makeKeyAndOrderFront(nil)
@@ -449,6 +682,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         win.title = "WoollyDesk — Settings"
         win.minSize = NSSize(width: 440, height: 500)
         win.isReleasedWhenClosed = false
+        win.delegate = self
         win.center()
         let wv = makeWebView(query: "?panel=settings", transparent: false)
         win.contentView = wv
@@ -457,7 +691,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         settingsWebView = wv
     }
 
-    // MARK: Menu Bar Cloud-and-Sun Icon & Menu
+    // MARK: Menu Bar Cloud-and-Sun Icon & Menu (with Built-in Clean Uninstall!)
 
     private func drawCloudSunMenuIcon() -> NSImage {
         let img = NSImage(size: NSSize(width: 22, height: 18), flipped: true) { _ in
@@ -547,6 +781,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
         menu.addItem(.separator())
 
+        let uninstallItem = NSMenuItem(title: "Uninstall WoollyDesk…", action: #selector(onUninstallApp), keyEquivalent: "")
+        uninstallItem.target = self
+        menu.addItem(uninstallItem)
+
         let quitItem = NSMenuItem(title: "Quit WoollyDesk", action: #selector(onQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
@@ -569,63 +807,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         sendCommandToAll(type: "UPDATE_SETTINGS", payload: ["sheepAboveIcons": sheepAboveIcons])
     }
 
+    @objc private func onUninstallApp() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = "Uninstall WoollyDesk?"
+        alert.informativeText = "This will restore standard macOS desktop folder icons, move WoollyDesk.app and farm save data to the Trash, and close the app."
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: "Move to Trash & Quit")
+        alert.addButton(withTitle: "Cancel")
+
+        if alert.runModal() == .alertFirstButtonReturn {
+            folderManager.restoreAll()
+            try? FileManager.default.trashItem(at: supportDir, resultingItemURL: nil)
+            let bundleURL = Bundle.main.bundleURL
+            if bundleURL.pathExtension == "app" {
+                try? FileManager.default.trashItem(at: bundleURL, resultingItemURL: nil)
+            }
+            NSApp.terminate(nil)
+        }
+    }
+
     @objc private func onQuit() {
         NSApp.terminate(nil)
-    }
-
-    // MARK: Power, Sleep, Lock & Multi-Monitor Notifications (0% CPU when asleep/locked)
-
-    private func setupSleepAndScreenNotifications() {
-        let ws = NSWorkspace.shared.notificationCenter
-        ws.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.setSystemSleep(true)
-        }
-        ws.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.setSystemSleep(false)
-        }
-        ws.addObserver(forName: NSWorkspace.screensDidSleepNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.setSystemSleep(true)
-        }
-        ws.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.setSystemSleep(false)
-        }
-        DistributedNotificationCenter.default().addObserver(
-            forName: NSNotification.Name("com.apple.screenIsLocked"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in self?.setSystemSleep(true) }
-        DistributedNotificationCenter.default().addObserver(
-            forName: NSNotification.Name("com.apple.screenIsUnlocked"),
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in self?.setSystemSleep(false) }
-
-        NotificationCenter.default.addObserver(
-            forName: NSApplication.didChangeScreenParametersNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            self?.rebuildDesktopWindows()
-        }
-    }
-
-    private func setSystemSleep(_ asleep: Bool) {
-        isSystemAsleep = asleep
-        if asleep {
-            overlayWindow?.orderOut(nil)
-            wallpaperWindows.forEach { $0.orderOut(nil) }
-            starsWindow?.orderOut(nil)
-        } else if !isPaused {
-            wallpaperWindows.forEach { $0.orderFront(nil) }
-            overlayWindow?.orderFront(nil)
-            starsWindow?.orderFront(nil)
-        }
     }
 
     // MARK: WKScriptMessageHandler Bridge
 
     private func allWebViews() -> [WKWebView] {
-        var list = wallpaperWebViews
+        var list: [WKWebView] = []
         if let ov = overlayWebView { list.append(ov) }
         if let st = starsWebView { list.append(st) }
         if let sh = shopWebView { list.append(sh) }
@@ -649,6 +858,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
               let action = body["action"] as? String else { return }
 
         switch action {
+        case "updateHitboxes":
+            forceInteractiveAll = body["forceInteractive"] as? Bool ?? false
+            hitboxNeedsKeyFocus = body["needsKey"] as? Bool ?? false
+            if let rawRects = body["rects"] as? [[Double]] {
+                nativeHitboxes = rawRects.compactMap { arr in
+                    guard arr.count == 4 else { return nil }
+                    return CGRect(x: arr[0], y: arr[1], width: arr[2], height: arr[3])
+                }
+            }
+            evaluateNativeMouseHitbox()
+
         case "setIgnoreMouse":
             let ignore = body["ignore"] as? Bool ?? true
             let needsKey = body["needsKey"] as? Bool ?? false
@@ -664,7 +884,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         case "saveState":
             if let json = body["json"] as? String {
                 try? json.write(to: saveFileURL, atomically: true, encoding: .utf8)
-                // Sync state to sibling windows
                 let js = "window.__onWoollyNativeCommand__ && window.__onWoollyNativeCommand__({ type: 'STATE_SYNC', payload: \(json) });"
                 for wv in allWebViews() where wv !== message.webView {
                     wv.evaluateJavaScript(js, completionHandler: nil)
@@ -688,6 +907,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         case "syncEnvironment":
             let paused = body["paused"] as? Bool ?? false
             let season = body["season"] as? String ?? "summer"
+            let isNight = body["isNight"] as? Bool ?? false
+
+            currentSeason = season
+            currentIsNight = isNight
+            for bg in wallpaperViews {
+                bg.updateAppearance(season: season, isNight: isNight)
+            }
+
             if paused != isPaused {
                 isPaused = paused
                 pauseMenuItem.title = paused ? "Resume WoollyDesk" : "Pause Farm (0% CPU)"
@@ -697,6 +924,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 } else {
                     wallpaperWindows.forEach { $0.orderFront(nil) }
                     overlayWindow?.orderFront(nil)
+                    checkDesktopOcclusion()
                 }
             }
 

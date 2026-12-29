@@ -15,6 +15,7 @@
     :root {
       --paper: #F6F1E5;
       --meadow: #D3D4A9;
+      --sage: #5E7D54;
       --ink: #3A2F2A;
       --ink-soft: #6B5D52;
       --barn: #BC6250;
@@ -35,16 +36,17 @@
       line-height: 1.6;
     }
     .wrap {
-      max-width: 960px;
+      max-width: 940px;
       margin: 0 auto;
-      padding: 28px 20px 80px;
+      padding: 24px 20px 80px;
     }
     .header {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 36px;
+      margin-bottom: 32px;
     }
     .brand {
       display: flex;
@@ -55,25 +57,53 @@
       color: var(--ink);
     }
     .brand b { color: var(--barn); }
+    .lang-pills {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .lang-btn {
+      border: 2px solid var(--ink);
+      background: var(--window);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font: 700 0.85rem var(--display);
+      cursor: pointer;
+    }
+    .lang-btn.active { background: var(--lamp); }
     .eyebrow {
-      font: 700 1.65rem var(--hand);
+      font: 700 1.6rem var(--hand);
       color: var(--barn);
     }
     h1 {
-      font: 800 clamp(2.1rem, 4.8vw, 3.4rem)/1.1 var(--display);
-      margin: 6px 0 16px;
+      font: 800 clamp(2rem, 4.6vw, 3.2rem)/1.12 var(--display);
+      margin: 6px 0 14px;
+    }
+    h2 {
+      font: 800 1.45rem/1.2 var(--display);
+      margin: 0 0 12px;
     }
     .lede {
-      font-size: 1.15rem;
+      font-size: 1.12rem;
       color: var(--ink-soft);
-      max-width: 42em;
-      margin: 0 0 26px;
+      max-width: 44em;
+      margin: 0 0 20px;
+    }
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      margin-bottom: 24px;
+      font-size: 0.92rem;
+      font-weight: 700;
+      color: var(--sage);
     }
     .card {
       background: var(--window);
       border: 2.5px solid var(--ink);
       border-radius: 20px;
-      box-shadow: 6px 8px 0 rgba(58, 47, 42, 0.16);
+      box-shadow: 6px 8px 0 rgba(58, 47, 42, 0.15);
       overflow: hidden;
       margin-bottom: 26px;
     }
@@ -93,21 +123,37 @@
       border-radius: 50%;
       border: 1.5px solid var(--ink);
     }
-    .card-body { padding: 22px 24px; }
+    .card-body { padding: 20px 24px; }
+    .steps-ol {
+      margin: 10px 0 14px;
+      padding-left: 22px;
+    }
+    .steps-ol li {
+      margin-bottom: 8px;
+    }
+    kbd {
+      display: inline-block;
+      padding: 1px 7px;
+      border: 1.8px solid var(--ink);
+      border-bottom-width: 3px;
+      border-radius: 6px;
+      background: #fff;
+      font: 700 0.85em var(--body);
+    }
     .btn-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 14px;
+      gap: 12px;
       align-items: center;
     }
     .btn {
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      font: 700 1.05rem var(--display);
+      gap: 8px;
+      font: 700 1rem var(--display);
       text-decoration: none;
-      padding: 13px 22px;
-      border-radius: 16px;
+      padding: 11px 20px;
+      border-radius: 15px;
       border: 2.2px solid var(--ink);
       background: var(--lamp);
       color: var(--ink);
@@ -125,12 +171,37 @@
       background: #EFE9DA;
       border: 2px solid var(--ink);
       border-radius: 14px;
-      padding: 11px 15px;
-      margin: 12px 0;
+      padding: 10px 14px;
+      margin: 10px 0;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.9rem;
+      font-size: 0.88rem;
       overflow-x: auto;
     }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-bottom: 26px;
+    }
+    @media (max-width: 720px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+    .mini-card {
+      background: var(--window);
+      border: 2.2px solid var(--ink);
+      border-radius: 18px;
+      padding: 18px 20px;
+      box-shadow: 4px 6px 0 rgba(58, 47, 42, 0.13);
+    }
+    .mini-card h3 {
+      font: 800 1.18rem var(--display);
+      margin: 0 0 8px;
+    }
+    .mini-card ul {
+      margin: 8px 0 0;
+      padding-left: 18px;
+    }
+    .mini-card li { margin-bottom: 6px; font-size: 0.95rem; }
     .preview-img {
       width: 100%;
       display: block;
@@ -140,7 +211,7 @@
       display: flex;
       align-items: flex-end;
       gap: 18px;
-      margin: 18px 0 6px;
+      margin: 14px 0 18px;
     }
     .sheep-walk figure {
       margin: 0;
@@ -162,17 +233,30 @@
         <img src="./play/brand/logo.svg" alt="" width="42" height="42" />
         <span>Woolly<b>Desk</b></span>
       </a>
-      <a class="btn ghost" href="./play/" style="padding: 8px 16px; font-size: 0.95rem;">
-        ✨ Спробувати онлайн
-      </a>
+      <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+        <div class="lang-pills">
+          <button type="button" class="lang-btn active" data-lang="uk">УКР</button>
+          <button type="button" class="lang-btn" data-lang="pl">POL</button>
+          <button type="button" class="lang-btn" data-lang="ru">РУС</button>
+        </div>
+        <a class="btn ghost" href="./play/" style="padding: 6px 14px; font-size: 0.9rem;" data-i18n="tryOnline">
+          ✨ Спробувати онлайн
+        </a>
+      </div>
     </header>
 
-    <span class="eyebrow">для MacBook Apple Silicon (M1 / M2 / M3 / M4)</span>
-    <h1>Маленька овеча ферма прямо на твоєму робочому столі</h1>
-    <p class="lede">
+    <span class="eyebrow" data-i18n="eyebrow">для MacBook Apple Silicon (M1 / M2 / M3 / M4)</span>
+    <h1 data-i18n="heroTitle">Затишна овеча ферма прямо на твоєму робочому столі</h1>
+    <p class="lede" data-i18n="heroLede">
       Овечки <b>Vitalii</b> та <b>Diana</b> живуть на шпалерах позаду відкритих вікон, скубуть травичку,
-      сплять уночі під теплими ліхтарями та чекають, поки їх погладять.
+      сплять уночі під теплими ліхтарями та зовсім не витрачають заряд батареї, поки ти працюєш.
     </p>
+
+    <div class="badges">
+      <span data-i18n="b1">✓ Вага лише 7.5 МБ (нативний Swift під M1)</span>
+      <span data-i18n="b2">✓ 0% навантаження, коли відкритий браузер або закритий Mac</span>
+      <span data-i18n="b3">✓ Без реклами, акаунтів та автозапуску</span>
+    </div>
 
     <div class="sheep-walk">
       <figure>
@@ -188,50 +272,199 @@
       </figure>
     </div>
 
-    <!-- Fast 1-Step Install without Gatekeeper Popups -->
+    <!-- STEP-BY-STEP INSTALL CARD -->
     <div class="card">
       <div class="card-bar">
         <span class="dot" style="background:#EE6A5F"></span>
         <span class="dot" style="background:#F5BD4F"></span>
         <span class="dot" style="background:#61C454"></span>
-        <span style="margin-left:6px">Встановлення на MacBook M1 за 10 секунд (Рекомендовано)</span>
+        <span style="margin-left:6px" data-i18n="installCardBar">Як встановити на MacBook M1 за 10 секунд</span>
       </div>
       <div class="card-body">
-        <p style="margin:0 0 8px">
-          Натисни кнопку нижче, відкрий <b>Terminal</b> (<code>Cmd + Пробіл</code> → введи <b>Terminal</b>), встав команду (<code>Cmd + V</code>) і натисни <b>Enter</b> — ферма сама встановиться в <b>Програми</b> і одразу з’явиться на робочому столі без попереджень macOS:
-        </p>
+        <h2 data-i18n="way1Title">Спосіб 1 (Найпростіший — без вікон безпеки macOS)</h2>
+        <ol class="steps-ol">
+          <li data-i18n="way1Step1">Натисни жовту кнопку <b>«Скопіювати»</b> праворуч від команди нижче.</li>
+          <li data-i18n="way1Step2">Натисни на клавіатурі MacBook <kbd>⌘ Cmd</kbd> + <kbd>Пробіл</kbd>, напиши <b>Terminal</b> і натисни <kbd>Enter</kbd>.</li>
+          <li data-i18n="way1Step3">Встав команду (<kbd>⌘ Cmd</kbd> + <kbd>V</kbd>) і натисни <kbd>Enter</kbd> — ферма сама встановиться у <b>Програми (Applications)</b> і одразу з’явиться на робочому столі!</li>
+        </ol>
+
         <div class="cmd-box">
           <code id="installCmd">curl -fsSL __PAGES_URL__/install.sh | bash</code>
-          <button class="btn" type="button" id="copyBtn" style="padding: 7px 15px; font-size: 0.92rem; flex-shrink: 0;">
+          <button class="btn" type="button" id="copyInstallBtn" style="padding: 7px 15px; font-size: 0.9rem; flex-shrink: 0;" data-i18n="copyBtn">
             📋 Скопіювати
           </button>
         </div>
-        <div class="btn-row" style="margin-top: 18px;">
-          <a class="btn" href="https://github.com/__GITHUB_REPO__/releases/latest/download/WoollyDesk.dmg">
-            ⬇️ Завантажити WoollyDesk.dmg (Mac M1)
+
+        <hr style="border:0; border-top: 1.5px dashed rgba(58,47,42,0.2); margin: 20px 0;" />
+
+        <h2 style="font-size:1.18rem;" data-i18n="way2Title">Спосіб 2 (Класичний файл WoollyDesk.dmg)</h2>
+        <p style="margin: 0 0 12px; font-size: 0.95rem; color: var(--ink-soft);" data-i18n="way2Desc">
+          Завантаж файл <code>WoollyDesk.dmg</code>, відкрий його у «Завантаженнях» і двічі клацни на значок <b>Open WoollyDesk (First Time)</b> — він сам перенесе програму в Applications і відкриє її.
+        </p>
+        <div class="btn-row">
+          <a class="btn" href="https://github.com/__GITHUB_REPO__/releases/latest/download/WoollyDesk.dmg" data-i18n="dmgBtn">
+            ⬇️ Завантажити WoollyDesk.dmg (7.5 МБ)
           </a>
-          <a class="btn ghost" href="./play/">
-            🐑 Відкрити інтерактивне прев’ю в браузері
+          <a class="btn ghost" href="./play/" data-i18n="previewBtn">
+            🐑 Відкрити онлайн-прев’ю в браузері
           </a>
         </div>
-        <p style="margin: 12px 0 0; font-size: 0.88rem; color: var(--ink-soft);">
-          Підказка для файлу <b>.dmg</b>: відкрий завантажений <code>WoollyDesk.dmg</code> і двічі клацни на <b>Open WoollyDesk (First Time)</b> — він автоматично перенесе гру в Applications і запустить її.
-        </p>
       </div>
       <img class="preview-img" src="./play/assets/farm_day.webp" alt="WoollyDesk Preview" />
+    </div>
+
+    <!-- USAGE & BATTERY + HOW TO QUIT / UNINSTALL -->
+    <div class="grid-2">
+      <div class="mini-card">
+        <h3 data-i18n="useTitle">⛅ Де шукати пульт керування та як щодо батареї?</h3>
+        <ul>
+          <li data-i18n="use1">У програмі <b>немає зайвої іконки в Dock</b> — шукай маленьку іконку <b>хмаринки з сонечком ⛅</b> у верхньому рядку меню Mac (біля годинника) та дві круглі кнопки зліва на робочому столі.</li>
+          <li data-i18n="use2">Усі твої файли й теки на робочому столі працюють як зазвичай — кліки по траві проходять крізь ферму.</li>
+          <li data-i18n="use3"><b>Береже заряд MacBook M1:</b> коли поверх робочого столу відкритий браузер чи фільм, або коли кришка ноутбука закрита — гра автоматично зупиняє графіку в <b>0% навантаження</b>.</li>
+        </ul>
+      </div>
+
+      <div class="mini-card">
+        <h3 data-i18n="remTitle">🧹 Як вимкнути або повністю видалити утиліту?</h3>
+        <ul>
+          <li data-i18n="rem1"><b>Тимчасово вимкнути:</b> натисни на іконку <b>⛅</b> у верхньому меню → <b>Pause Farm (0% CPU)</b> або <b>Quit WoollyDesk</b>.</li>
+          <li data-i18n="rem2"><b>Видалити в 1 клік прямо з меню:</b> натисни на <b>⛅</b> у верхньому меню → <b>Uninstall WoollyDesk…</b> (або перетягни <code>WoollyDesk</code> із папки <i>Програми / Applications</i> у <i>Кошик</i>).</li>
+          <li data-i18n="rem3">Або видали однією командою в Terminal (повертає стандартні іконки тек і стирає всі файли без сліду):</li>
+        </ul>
+        <div class="cmd-box" style="margin-top:8px; font-size:0.8rem;">
+          <code id="uninstallCmd">curl -fsSL __PAGES_URL__/uninstall.sh | bash</code>
+          <button class="btn ghost" type="button" id="copyUninstallBtn" style="padding: 4px 10px; font-size: 0.8rem; flex-shrink: 0;" data-i18n="copyBtn">
+            📋 Скопіювати
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
   <script>
-    const btn = document.getElementById('copyBtn');
-    const cmd = document.getElementById('installCmd');
-    btn.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText(cmd.textContent.trim());
-        btn.textContent = '✓ Скопійовано!';
-        setTimeout(() => { btn.textContent = '📋 Скопіювати'; }, 2200);
-      } catch {}
+    const DICT = {
+      uk: {
+        tryOnline: '✨ Спробувати онлайн',
+        eyebrow: 'для MacBook Apple Silicon (M1 / M2 / M3 / M4)',
+        heroTitle: 'Затишна овеча ферма прямо на твоєму робочому столі',
+        heroLede: 'Овечки <b>Vitalii</b> та <b>Diana</b> живуть на шпалерах позаду відкритих вікон, скубуть травичку, сплять уночі під теплими ліхтарями та зовсім не витрачають заряд батареї, поки ти працюєш.',
+        b1: '✓ Вага лише 7.5 МБ (нативний Swift під M1)',
+        b2: '✓ 0% навантаження, коли відкритий браузер або закритий Mac',
+        b3: '✓ Без реклами, акаунтів та автозапуску',
+        installCardBar: 'Як встановити на MacBook M1 за 10 секунд',
+        way1Title: 'Спосіб 1 (Найпростіший — без вікон безпеки macOS)',
+        way1Step1: 'Натисни жовту кнопку <b>«Скопіювати»</b> праворуч від команди нижче.',
+        way1Step2: 'Натисни на клавіатурі MacBook <kbd>⌘ Cmd</kbd> + <kbd>Пробіл</kbd>, напиши <b>Terminal</b> і натисни <kbd>Enter</kbd>.',
+        way1Step3: 'Встав команду (<kbd>⌘ Cmd</kbd> + <kbd>V</kbd>) і натисни <kbd>Enter</kbd> — ферма сама встановиться у <b>Програми (Applications)</b> і одразу з’явиться на робочому столі!',
+        copyBtn: '📋 Скопіювати',
+        copiedBtn: '✓ Скопійовано!',
+        way2Title: 'Спосіб 2 (Класичний файл WoollyDesk.dmg)',
+        way2Desc: 'Завантаж файл <code>WoollyDesk.dmg</code>, відкрий його у «Завантаженнях» і двічі клацни на значок <b>Open WoollyDesk (First Time)</b> — він сам перенесе програму в Applications і відкриє її.',
+        dmgBtn: '⬇️ Завантажити WoollyDesk.dmg (7.5 МБ)',
+        previewBtn: '🐑 Відкрити онлайн-прев’ю в браузері',
+        useTitle: '⛅ Де шукати пульт керування та як щодо батареї?',
+        use1: 'У програмі <b>немає зайвої іконки в Dock</b> — шукай маленьку іконку <b>хмаринки з сонечком ⛅</b> у верхньому рядку меню Mac (біля годинника) та дві круглі кнопки зліва на робочому столі.',
+        use2: 'Усі твої файли й теки на робочому столі працюють як зазвичай — кліки по траві проходять крізь ферму.',
+        use3: '<b>Береже заряд MacBook M1:</b> коли поверх робочого столу відкритий браузер чи фільм, або коли кришка ноутбука закрита — гра автоматично зупиняє графіку в <b>0% навантаження</b>.',
+        remTitle: '🧹 Як вимкнути або повністю видалити утиліту?',
+        rem1: '<b>Тимчасово вимкнути:</b> натисни на іконку <b>⛅</b> у верхньому меню → <b>Pause Farm (0% CPU)</b> або <b>Quit WoollyDesk</b>.',
+        rem2: '<b>Видалити в 1 клік прямо з меню:</b> натисни на <b>⛅</b> у верхньому меню → <b>Uninstall WoollyDesk…</b> (або перетягни <code>WoollyDesk</code> із папки <i>Програми / Applications</i> у <i>Кошик</i>).',
+        rem3: 'Або видали однією командою в Terminal (повертає стандартні іконки тек і стирає всі файли без сліду):',
+      },
+      pl: {
+        tryOnline: '✨ Wypróbuj online',
+        eyebrow: 'dla MacBooka Apple Silicon (M1 / M2 / M3 / M4)',
+        heroTitle: 'Przytulna farma owieczek prosto na Twoim pulpicie',
+        heroLede: 'Owieczki <b>Vitalii</b> i <b>Diana</b> mieszkają na tapecie za otwartymi oknami, skubią trawkę, śpią w nocy pod ciepłymi latarniami i nie zużywają baterii podczas pracy.',
+        b1: '✓ Tylko 7.5 MB (natywny Swift dla M1)',
+        b2: '✓ 0% obciążenia, gdy otwarta jest przeglądarka lub Mac jest uśpiony',
+        b3: '✓ Bez reklam, kont i autostartu',
+        installCardBar: 'Jak zainstalować na MacBooku M1 w 10 sekund',
+        way1Title: 'Sposób 1 (Najprostszy — bez ostrzeżeń macOS)',
+        way1Step1: 'Kliknij żółty przycisk <b>„Skopiuj”</b> obok polecenia poniżej.',
+        way1Step2: 'Naciśnij na klawiaturze MacBooka <kbd>⌘ Cmd</kbd> + <kbd>Spacja</kbd>, wpisz <b>Terminal</b> i naciśnij <kbd>Enter</kbd>.',
+        way1Step3: 'Wklej polecenie (<kbd>⌘ Cmd</kbd> + <kbd>V</kbd>) i naciśnij <kbd>Enter</kbd> — farma sama zainstaluje się w folderze <b>Aplikacje (Applications)</b> i od razu pojawi się na pulpicie!',
+        copyBtn: '📋 Skopiuj',
+        copiedBtn: '✓ Skopiowano!',
+        way2Title: 'Sposób 2 (Klasyczny plik WoollyDesk.dmg)',
+        way2Desc: 'Pobierz plik <code>WoollyDesk.dmg</code>, otwórz go w „Pobranych” i kliknij dwukrotnie <b>Open WoollyDesk (First Time)</b> — automatycznie przeniesie aplikację do Applications i ją uruchomi.',
+        dmgBtn: '⬇️ Pobierz WoollyDesk.dmg (7.5 MB)',
+        previewBtn: '🐑 Otwórz podgląd w przeglądarce',
+        useTitle: '⛅ Gdzie jest sterowanie i co z baterią?',
+        use1: 'Aplikacja <b>nie zajmuje miejsca w Docku</b> — szukaj małej ikonki <b>chmurki ze słońcem ⛅</b> na górnym pasku menu Maca (obok zegara) oraz dwóch okrągłych przycisków przy krawędzi ekranu.',
+        use2: 'Wszystkie pliki i foldery na pulpicie działają normalnie — kliknięcia w trawę przechodzą do Findera.',
+        use3: '<b>Oszczędza baterię MacBooka M1:</b> gdy pulpit jest zasłonięty przeglądarką lub filmem, albo gdy zamkniesz laptopa — grafika automatycznie przechodzi w tryb <b>0% użycia procesora</b>.',
+        remTitle: '🧹 Jak wyłączyć lub całkowicie usunąć aplikację?',
+        rem1: '<b>Tymczasowe wyłączenie:</b> kliknij ikonkę <b>⛅</b> na górnym pasku → <b>Pause Farm (0% CPU)</b> lub <b>Quit WoollyDesk</b>.',
+        rem2: '<b>Usunięcie 1 kliknięciem z menu:</b> kliknij <b>⛅</b> na górnym pasku → <b>Uninstall WoollyDesk…</b> (lub przeciągnij <code>WoollyDesk</code> z folderu <i>Applications</i> do <i>Kosza</i>).',
+        rem3: 'Możesz też usunąć wszystko jednym poleceniem w Terminalu (przywraca zwykłe ikony folderów i usuwa pliki):',
+      },
+      ru: {
+        tryOnline: '✨ Попробовать онлайн',
+        eyebrow: 'для MacBook Apple Silicon (M1 / M2 / M3 / M4)',
+        heroTitle: 'Уютная овечья ферма прямо на твоём рабочем столе',
+        heroLede: 'Овечки <b>Vitalii</b> и <b>Diana</b> живут на обоях позади открытых окон, щиплют травку, спят ночью под тёплыми фонарями и совсем не тратят заряд батареи во время работы.',
+        b1: '✓ Вес всего 7.5 МБ (нативный Swift под M1)',
+        b2: '✓ 0% нагрузки, когда открыт браузер или закрыта крышка Mac',
+        b3: '✓ Без рекламы, аккаунтов и скрытых служб',
+        installCardBar: 'Как установить на MacBook M1 за 10 секунд',
+        way1Title: 'Способ 1 (Самый простой — без окон предупреждений macOS)',
+        way1Step1: 'Нажми жёлтую кнопку <b>«Скопировать»</b> справа от команды ниже.',
+        way1Step2: 'Нажми на клавиатуре MacBook <kbd>⌘ Cmd</kbd> + <kbd>Пробел</kbd>, напиши <b>Terminal</b> и нажми <kbd>Enter</kbd>.',
+        way1Step3: 'Вставь команду (<kbd>⌘ Cmd</kbd> + <kbd>V</kbd>) и нажми <kbd>Enter</kbd> — ферма сама установится в <b>Программы (Applications)</b> и сразу появится на рабочем столе!',
+        copyBtn: '📋 Скопировать',
+        copiedBtn: '✓ Скопировано!',
+        way2Title: 'Способ 2 (Классический файл WoollyDesk.dmg)',
+        way2Desc: 'Скачай файл <code>WoollyDesk.dmg</code>, открой его в «Загрузках» и дважды кликни по <b>Open WoollyDesk (First Time)</b> — он сам перенесёт программу в Applications и запустит её.',
+        dmgBtn: '⬇️ Скачать WoollyDesk.dmg (7.5 МБ)',
+        previewBtn: '🐑 Открыть онлайн-превью в браузере',
+        useTitle: '⛅ Где искать управление и не садит ли батарею?',
+        use1: 'У приложения <b>нет лишней иконки в Dock</b> — ищи маленькую иконку <b>облачка с солнышком ⛅</b> в верхней строке меню Mac (рядом с часами) и две круглые кнопки слева у края экрана.',
+        use2: 'Все файлы и папки на рабочем столе работают как обычно — клики по траве проходят сквозь ферму.',
+        use3: '<b>Бережёт батарею MacBook M1:</b> когда поверх рабочего стола открыт браузер или фильм, либо закрыта крышка ноутбука — отрисовка сама засыпает в <b>0% нагрузки</b>.',
+        remTitle: '🧹 Как выключить или полностью удалить утилиту?',
+        rem1: '<b>Временно выключить:</b> нажми на иконку <b>⛅</b> в верхнем меню → <b>Pause Farm (0% CPU)</b> или <b>Quit WoollyDesk</b>.',
+        rem2: '<b>Удалить в 1 клик прямо из меню:</b> нажми на <b>⛅</b> в верхнем меню → <b>Uninstall WoollyDesk…</b> (либо просто перетащи <code>WoollyDesk</code> из папки <i>Программы / Applications</i> в <i>Корзину</i>).',
+        rem3: 'Либо удали одной командой в Terminal (возвращает стандартные иконки папок и стирает все файлы без следа):',
+      }
+    };
+
+    let curLang = 'uk';
+    const nav = (navigator.language || '').toLowerCase();
+    if (nav.startsWith('pl')) curLang = 'pl';
+    else if (nav.startsWith('ru')) curLang = 'ru';
+
+    function applyLang(lang) {
+      curLang = lang;
+      document.documentElement.lang = lang;
+      const t = DICT[lang] || DICT.uk;
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const k = el.getAttribute('data-i18n');
+        if (t[k]) el.innerHTML = t[k];
+      });
+      document.querySelectorAll('.lang-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.lang === lang);
+      });
+    }
+
+    document.querySelectorAll('.lang-btn').forEach(b => {
+      b.addEventListener('click', () => applyLang(b.dataset.lang));
     });
+    applyLang(curLang);
+
+    function bindCopy(btnId, codeId) {
+      const btn = document.getElementById(btnId);
+      const code = document.getElementById(codeId);
+      btn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(code.textContent.trim());
+          btn.textContent = (DICT[curLang] || DICT.uk).copiedBtn;
+          setTimeout(() => { btn.textContent = (DICT[curLang] || DICT.uk).copyBtn; }, 2200);
+        } catch {}
+      });
+    }
+    bindCopy('copyInstallBtn', 'installCmd');
+    bindCopy('copyUninstallBtn', 'uninstallCmd');
   </script>
 </body>
 </html>

@@ -79,6 +79,23 @@ class NativeBridge {
     return !!window.woollyElectron;
   }
 
+  /** Sends compact interactive hitbox rects [x, y, w, h] to native macOS host so Swift performs
+      zero-overhead CGRect hit-testing in compiled ARM64 code without polling JS on mouse move */
+  public syncNativeHitboxes(
+    rects: Array<[number, number, number, number]>,
+    forceInteractive: boolean,
+    needsKey: boolean
+  ) {
+    if (window.webkit?.messageHandlers?.woollyNative) {
+      window.webkit.messageHandlers.woollyNative.postMessage({
+        action: 'updateHitboxes',
+        rects,
+        forceInteractive,
+        needsKey,
+      });
+    }
+  }
+
   /** Dynamically toggles click-through on macOS NSWindow & Windows HWND_BOTTOM overlay */
   public setClickThrough(ignoreMouse: boolean, needsKey = false) {
     const keySig = `${ignoreMouse}_${needsKey}`;

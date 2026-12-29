@@ -68,6 +68,19 @@ echo "Done! Look for the cloud-and-sun icon in your top menu bar and sheep on yo
 EOF
 chmod +x "$DMG_STAGE/Open WoollyDesk (First Time).command"
 
+# Helper double-click uninstaller inside DMG
+cat > "$DMG_STAGE/Uninstall WoollyDesk.command" << 'EOF'
+#!/bin/bash
+echo "Closing WoollyDesk and removing it cleanly..."
+osascript -e 'tell application "WoollyDesk" to quit' >/dev/null 2>&1 || true
+killall WoollyDesk >/dev/null 2>&1 || true
+sleep 0.5
+rm -rf "/Applications/WoollyDesk.app"
+rm -rf "$HOME/Library/Application Support/SheepFarm"
+echo "WoollyDesk has been completely removed from your Mac!"
+EOF
+chmod +x "$DMG_STAGE/Uninstall WoollyDesk.command"
+
 hdiutil create \
   -volname "WoollyDesk" \
   -srcfolder "$DMG_STAGE" \

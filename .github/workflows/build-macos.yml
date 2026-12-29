@@ -47,7 +47,8 @@ jobs:
 
           sed -e "s|__GITHUB_REPO__|${{ github.repository }}|g" \
               landing/install.sh > site_out/install.sh
-          chmod +x site_out/install.sh
+          cp landing/uninstall.sh site_out/uninstall.sh
+          chmod +x site_out/install.sh site_out/uninstall.sh
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

@@ -78,7 +78,13 @@ export const App: React.FC = () => {
   const [shopOpen, setShopOpen] = useState(urlFlags.panelParam === 'shop');
   const [shopTab, setShopTab] = useState<ShopTabId>(urlFlags.tabParam);
   const [settingsOpen, setSettingsOpen] = useState(urlFlags.panelParam === 'settings');
+  const [occluded, setOccluded] = useState(false);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
+
+  const uiPanelsOpenRef = useRef(false);
+  uiPanelsOpenRef.current = Boolean(selectedSheepId || shopOpen || settingsOpen);
+  const occludedRef = useRef(false);
+  occludedRef.current = occluded;
 
   // Click-through coordination for native overlay windows
   const entityHoverRef = useRef(false);
@@ -142,6 +148,8 @@ export const App: React.FC = () => {
         if (!urlFlags.panelParam) {
           setSelectedSheepId(cmd.payload);
         }
+      } else if (cmd.type === 'SET_OCCLUDED') {
+        setOccluded(Boolean(cmd.payload));
       } else if (cmd.type === 'UPDATE_SETTINGS' && cmd.payload) {
         stateRef.current.settings = {
           ...stateRef.current.settings,
@@ -165,50 +173,79 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTool, buildAction.kind, selectedSheepId]);
 
-  // Main Simulation Tick (runs only in primary farm instance, not in standalone panel windows)
+  // Main Simulation Tick — adaptive frequency (250ms normal, 2000ms when occluded by fullscreen app)
+  // Avoids unnecessary React re-renders unless an inspection card or window is open!
   useEffect(() => {
     if (urlFlags.panelParam || urlFlags.renderRole === 'wallpaper') return;
 
     let last = performance.now();
     let saveAccum = 0;
+    let uiRefreshAccum = 0;
+    let timerId = 0;
 
-    const id = window.setInterval(() => {
+    const step = () => {
       const now = performance.now();
-      const dt = Math.min(0.25, (now - last) / 1000);
+      const rawDt = Math.max(0.01, (now - last) / 1000);
       last = now;
 
       const st = stateRef.current;
-      if (st.paused) return;
+      const isOcc = occludedRef.current || document.hidden;
 
-      const curT = tRef.current;
-      const ev = tickFarmSimulation(st, dt, {
-        lambBorn: curT.lambBornToast,
-        twinsBorn: curT.twinsBornToast,
-        pairFormed: curT.pairFormedToast,
-        memory: curT.memoryToast,
-      });
+      if (!st.paused) {
+        // Step in safe <= 0.25s slices if coming back from an occluded 2s interval
+        let remaining = Math.min(2.5, rawDt);
+        let hadToast = false;
+        const curT = tRef.current;
 
-      if (ev.newSpirits.length > 0) {
-        spiritsRef.current.push(...ev.newSpirits);
-      }
-      if (ev.bleatLamb) {
-        farmSound.bleat(true);
-      }
-      for (const msg of ev.toasts) {
-        pushToast(msg);
+        while (remaining > 0.001) {
+          const slice = Math.min(0.25, remaining);
+          remaining -= slice;
+          const ev = tickFarmSimulation(st, slice, {
+            lambBorn: curT.lambBornToast,
+            twinsBorn: curT.twinsBornToast,
+            pairFormed: curT.pairFormedToast,
+            memory: curT.memoryToast,
+          });
+          if (ev.newSpirits.length > 0) {
+            spiritsRef.current.push(...ev.newSpirits);
+          }
+          if (ev.bleatLamb && !isOcc) {
+            farmSound.bleat(true);
+          }
+          for (const msg of ev.toasts) {
+            hadToast = true;
+            pushToast(msg);
+          }
+        }
+
+        if (st.memories.length > 100) {
+          st.memories.length = 100;
+        }
+
+        saveAccum += rawDt;
+        uiRefreshAccum += rawDt;
+
+        if (saveAccum >= 25 || hadToast) {
+          saveAccum = 0;
+          commitMutation(true);
+        } else if (uiPanelsOpenRef.current && uiRefreshAccum >= 0.5) {
+          uiRefreshAccum = 0;
+          setRenderTick((n) => (n + 1) % 10000);
+        }
       }
 
-      // Refresh React UI bars gently & persist every 5s
-      saveAccum += dt;
-      if (saveAccum >= 5 || ev.toasts.length > 0) {
-        saveAccum = 0;
-        commitMutation(true);
-      } else {
-        setRenderTick((n) => (n + 1) % 10000);
-      }
-    }, 100);
+      const nextDelay = st.paused ? 1000 : isOcc ? 2000 : 250;
+      timerId = window.setTimeout(step, nextDelay);
+    };
 
-    return () => window.clearInterval(id);
+    timerId = window.setTimeout(step, 250);
+    const onBeforeUnload = () => nativeBridge.saveFarmState(stateRef.current, false);
+    window.addEventListener('pagehide', onBeforeUnload);
+
+    return () => {
+      window.clearTimeout(timerId);
+      window.removeEventListener('pagehide', onBeforeUnload);
+    };
   }, [commitMutation, pushToast, urlFlags.panelParam, urlFlags.renderRole]);
 
   // Sync audio & native environment (window levels, folder icons, desktop wallpaper)
@@ -604,6 +641,7 @@ export const App: React.FC = () => {
         stateRef={stateRef}
         spiritsRef={spiritsRef}
         renderRole={urlFlags.renderRole}
+        occluded={occluded}
         activeTool={activeTool}
         buildAction={buildAction}
         selectedSheepId={selectedSheepId}
