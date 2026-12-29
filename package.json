@@ -1,0 +1,29 @@
+{
+  "name": "woollydesk",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WoollyDesk — A cozy interactive sheep farm living on your macOS (Apple Silicon M1) & Windows desktop wallpaper",
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --port 4173",
+    "desktop": "npm run build && node scripts/launch-desktop.mjs",
+    "desktop:run": "node scripts/launch-desktop.mjs",
+    "desktop:dev": "node scripts/launch-desktop.mjs --dev",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "electron": "^33.2.1",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+electron/.bin/
+electron/.runtime/
+macos/build/
+macos/.build/
+*.dmg
+*.zip
+*.exe
+*.tsbuildinfo
+.DS_Store
+Thumbs.db
