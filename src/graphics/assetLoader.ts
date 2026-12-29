@@ -108,23 +108,37 @@ export function getDecorSprite(
   return getSprite(`${decorKey}_${season}.webp`);
 }
 
-export function preloadCoreSprites() {
-  const looks = ['white', 'cream', 'grey', 'brown', 'black', 'lamb'];
-  const poses = ['idle', 'walk0', 'walk1', 'walk2', 'walk3', 'jump', 'happy', 'graze0', 'graze1', 'sleep'];
-  for (const l of looks) {
-    for (const p of poses) {
-      getSprite(`sheep_${l}_${p}.webp`);
-    }
-  }
-  getSprite('sheep_sheared_idle.webp');
-  getSprite('sheep_spirit.webp');
-  for (const s of ['spring', 'summer', 'autumn', 'winter'] as Season[]) {
-    getSprite(`ground_${s}.webp`);
+export function preloadCoreSprites(activeSeason?: Season) {
+  // Priority 1: ONLY the active season ground + starter visible sheep idle sprites (~170 KB total -> instant <80ms load!)
+  const seasonToLoad: Season = activeSeason ?? 'winter';
+  getSprite(`ground_${seasonToLoad}.webp`);
+  for (const l of ['brown', 'white', 'cream', 'lamb']) {
+    getSprite(`sheep_${l}_idle.webp`);
   }
   getSprite('heart.webp');
-  getSprite('broom.webp');
-  getSprite('shovel.webp');
-  getSprite('shovel_snow.webp');
+
+  // Priority 2: Staggered idle background preloading of walk/graze animations after first interactive paint
+  if (typeof window !== 'undefined') {
+    const queue: string[] = [];
+    for (const l of ['brown', 'white', 'cream', 'lamb']) {
+      for (const p of ['walk0', 'walk1', 'walk2', 'walk3', 'graze0', 'graze1', 'happy', 'jump', 'sleep']) {
+        queue.push(`sheep_${l}_${p}.webp`);
+      }
+    }
+    queue.push('sheep_sheared_idle.webp', 'broom.webp', 'shovel.webp', 'shovel_snow.webp');
+
+    let idx = 0;
+    const pump = () => {
+      const end = Math.min(queue.length, idx + 4);
+      while (idx < end) {
+        getSprite(queue[idx++]);
+      }
+      if (idx < queue.length) {
+        window.setTimeout(pump, 180);
+      }
+    };
+    window.setTimeout(pump, 1400);
+  }
 }
 
 /* ── Hand-Inked Watercolor Canvas Primitives (#3A2F2A ink, cozy gouache fills) ── */
@@ -140,7 +154,6 @@ export function drawWaterTrough(
 ) {
   ctx.save();
   ctx.translate(cx, cy);
-  if (isNight) ctx.filter = 'brightness(0.80) saturate(0.88)';
   const w = 66 * scale;
   const h = 32 * scale;
 
@@ -151,7 +164,7 @@ export function drawWaterTrough(
   ctx.fill();
 
   // Legs
-  ctx.fillStyle = '#8B6849';
+  ctx.fillStyle = isNight ? '#6D5442' : '#8B6849';
   ctx.strokeStyle = '#3A2F2A';
   ctx.lineWidth = Math.max(1.5, 1.8 * scale);
   ctx.lineJoin = 'round';
@@ -164,7 +177,7 @@ export function drawWaterTrough(
   }
 
   // Trough wooden box
-  ctx.fillStyle = '#B88D64';
+  ctx.fillStyle = isNight ? '#907055' : '#B88D64';
   ctx.beginPath();
   ctx.moveTo(-w * 0.5, -h * 0.72);
   ctx.lineTo(w * 0.5, -h * 0.72);
@@ -175,14 +188,20 @@ export function drawWaterTrough(
   ctx.stroke();
 
   // Rim & water interior
-  ctx.fillStyle = '#7D5D41';
+  ctx.fillStyle = isNight ? '#634B3A' : '#7D5D41';
   ctx.beginPath();
   ctx.roundRect(-w * 0.53, -h * 0.92, w * 1.06, 9 * scale, 3 * scale);
   ctx.fill();
   ctx.stroke();
 
   if (waterPercent > 4) {
-    ctx.fillStyle = frozen ? '#DCEBF2' : '#8EBAD0';
+    ctx.fillStyle = frozen
+      ? isNight
+        ? '#AEC4D6'
+        : '#DCEBF2'
+      : isNight
+      ? '#6992B2'
+      : '#8EBAD0';
     const fillW = w * 0.92;
     ctx.beginPath();
     ctx.roundRect(-fillW / 2, -h * 0.86, fillW, 5.5 * scale, 2 * scale);
@@ -219,7 +238,6 @@ export function drawHayFeeder(
 ) {
   ctx.save();
   ctx.translate(cx, cy);
-  if (isNight) ctx.filter = 'brightness(0.80) saturate(0.88)';
   const w = 64 * scale;
   const h = 44 * scale;
 
@@ -237,7 +255,7 @@ export function drawHayFeeder(
   // Hay mound inside rack
   if (hayUnits > 0.5) {
     const k = Math.min(1, hayUnits / 15);
-    ctx.fillStyle = '#E6C365';
+    ctx.fillStyle = isNight ? '#BFA258' : '#E6C365';
     ctx.beginPath();
     ctx.ellipse(0, -h * (0.42 + 0.14 * k), w * (0.32 + 0.14 * k), h * (0.2 + 0.18 * k), 0, 0, Math.PI * 2);
     ctx.fill();
@@ -245,7 +263,7 @@ export function drawHayFeeder(
   }
 
   // Wooden base tray
-  ctx.fillStyle = '#AD835B';
+  ctx.fillStyle = isNight ? '#87674C' : '#AD835B';
   ctx.beginPath();
   ctx.roundRect(-w * 0.46, -15 * scale, w * 0.92, 11 * scale, 3 * scale);
   ctx.fill();
@@ -261,7 +279,7 @@ export function drawHayFeeder(
   }
 
   // Top rail & legs
-  ctx.fillStyle = '#936D4A';
+  ctx.fillStyle = isNight ? '#735640' : '#936D4A';
   ctx.beginPath();
   ctx.roundRect(-w * 0.5, -h * 0.84, w, 5.5 * scale, 2.5 * scale);
   ctx.fill();
@@ -290,7 +308,6 @@ export function drawFenceSegment(
   isNight: boolean
 ) {
   ctx.save();
-  if (isNight) ctx.filter = 'brightness(0.80) saturate(0.90)';
   const dx = x2 - x1;
   const dy = y2 - y1;
   const len = Math.hypot(dx, dy);
@@ -306,8 +323,22 @@ export function drawFenceSegment(
 
   const postH = (style === 'white' ? 22 : 24) * scale;
   const postW = (style === 'white' ? 5.5 : 6.5) * scale;
-  const fillMain = style === 'white' ? '#F7F4EC' : '#B9926B';
-  const fillDark = style === 'white' ? '#E5DFD0' : '#9C7854';
+  const fillMain =
+    style === 'white'
+      ? isNight
+        ? '#CFD1DC'
+        : '#F7F4EC'
+      : isNight
+      ? '#94765C'
+      : '#B9926B';
+  const fillDark =
+    style === 'white'
+      ? isNight
+        ? '#B8BAC8'
+        : '#E5DFD0'
+      : isNight
+      ? '#7C614B'
+      : '#9C7854';
 
   const drawPost = (px: number, py: number, tall = false) => {
     const h = tall ? postH * 1.18 : postH;

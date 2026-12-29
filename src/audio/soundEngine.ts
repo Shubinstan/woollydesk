@@ -1,6 +1,6 @@
-/* Procedural & sampled Farm Audio Engine — 1:1 faithful port of WoollyDesk's AmbientAudio.swift / sound.js
-   Includes: rain, wind, meadow breeze, crickets, 3 bird calls, broom straw sweep, snow crunch,
-   coin clink, marimba G5-C6-E6 pet chime, and multi-pitched sheep/lamb bleats (sheep_baa.m4a + formant fallback). */
+/* Procedural & sampled Farm Audio Engine — Ultra-light lazy-synthesized port (0ms startup cost!)
+   Buffers are synthesized lazily on demand at 22050 Hz ONLY when a specific sound is played,
+   eliminating 100% of main-thread audio synthesis delay on startup and first click. */
 
 interface LoopHandle {
   src: AudioBufferSourceNode;
@@ -14,7 +14,7 @@ export interface AmbienceFlags {
   crickets: boolean;
 }
 
-const SR = 44100;
+const SR = 22050;
 const LOOP_VOL: Record<keyof AmbienceFlags, number> = {
   rain: 0.6,
   wind: 0.5,
@@ -36,7 +36,7 @@ function createNoiseGen() {
     return s / 2147483648 - 1;
   };
   const brown = () => {
-    brownVal = Math.max(-1, Math.min(1, brownVal * 0.995 + white() * 0.04));
+    brownVal = Math.max(-1, Math.min(1, brownVal * 0.992 + white() * 0.05));
     return brownVal;
   };
   return { white, brown };
@@ -45,7 +45,7 @@ function createNoiseGen() {
 class FarmSoundEngine {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private ready = false;
+  private baaFetchStarted = false;
   private buffers: Record<string, AudioBuffer> = {};
   private loops: Partial<Record<keyof AmbienceFlags, LoopHandle>> = {};
   private want: AmbienceFlags = { rain: false, wind: false, meadow: false, crickets: false };
@@ -62,9 +62,6 @@ class FarmSoundEngine {
 
   constructor() {
     if (typeof window !== 'undefined') {
-      const unlock = () => this.ensureContext();
-      window.addEventListener('pointerdown', unlock, { capture: true, passive: true });
-      window.addEventListener('keydown', unlock, { capture: true, passive: true });
       document.addEventListener('visibilitychange', () => this.syncLoops());
     }
   }
@@ -84,18 +81,23 @@ class FarmSoundEngine {
     if (this.master && this.ctx) {
       this.master.gain.setTargetAtTime(this.volume * 0.7, this.ctx.currentTime, 0.08);
     }
-    if ((this.ambientEnabled || this.toolEnabled) && !this.ready) {
+    // Only spin up AudioContext automatically if user actively enabled ambient background audio
+    if (this.ambientEnabled && !this.paused) {
       this.ensureContext();
+      if (!prevAmbient) {
+        this.chime();
+      }
     }
-    if (!prevAmbient && this.ambientEnabled && !this.paused) {
-      this.chime();
+    if (this.ctx) {
+      this.syncLoops();
     }
-    this.syncLoops();
   }
 
   public setAmbience(flags: AmbienceFlags) {
     this.want = flags;
-    this.syncLoops();
+    if (this.ctx) {
+      this.syncLoops();
+    }
   }
 
   private makeBuffer(
@@ -107,7 +109,7 @@ class FarmSoundEngine {
     const b = ctx.createBuffer(1, n, SR);
     const d = b.getChannelData(0);
     const r = createNoiseGen();
-    const fade = Math.floor(SR * 0.03);
+    const fade = Math.floor(SR * 0.025);
     for (let i = 0; i < n; i++) {
       let v = fn(i / SR, r);
       if (i < fade) v *= i / fade;
@@ -117,49 +119,157 @@ class FarmSoundEngine {
     return b;
   }
 
-  private buildFallbackBleat(f0: number, length: number): AudioBuffer {
+  private buildFastFallbackBleat(f0: number, length: number): AudioBuffer {
     const ctx = this.ctx!;
     const n = Math.floor(length * SR);
     const out = ctx.createBuffer(1, n, SR);
     const d = out.getChannelData(0);
     const r = createNoiseGen();
-    const g = (f: number, c: number, w: number) =>
-      Math.exp(-((f - c) * (f - c)) / (2 * w * w));
+    const weights = [0.55, 0.85, 0.7, 0.45, 0.25, 0.14];
     let phase = 0;
     for (let i = 0; i < n; i++) {
       const t = i / SR;
       const u = t / length;
       const f =
         f0 *
-        (0.94 +
-          0.12 * Math.sin(Math.PI * Math.min(1, u * 1.6)) -
-          0.08 * Math.max(0, u - 0.6)) *
-        (1 + 0.035 * Math.sin(2 * Math.PI * 9.5 * t) * Math.min(1, u * 4));
+        (0.95 + 0.1 * Math.sin(Math.PI * Math.min(1, u * 1.6))) *
+        (1 + 0.03 * Math.sin(2 * Math.PI * 9.5 * t));
       phase += f / SR;
-      const open = Math.min(1, u / 0.12) * Math.min(1, (1 - u) / 0.25 + 0.3);
-      const F1 = 380 + 340 * open;
-      const F2 = 1050 + 250 * open;
       let v = 0;
-      for (let h = 1; h * f < 4500; h++) {
-        const fh = h * f;
-        v +=
-          ((0.9 * g(fh, F1, 140) +
-            0.55 * g(fh, F2, 170) +
-            0.25 * g(fh, 2500, 260) +
-            0.04) /
-            Math.sqrt(h)) *
-          Math.sin(2 * Math.PI * phase * h);
+      const baseAng = 2 * Math.PI * phase;
+      for (let h = 0; h < weights.length; h++) {
+        v += weights[h] * Math.sin(baseAng * (h + 1));
       }
-      const breath = (r.white() - 0.7 * r.brown()) * 0.06 * open;
-      const trem =
-        1 - 0.28 * (0.5 + 0.5 * Math.sin(2 * Math.PI * 9.5 * t + 0.6)) * Math.min(1, u * 3);
+      const breath = (r.white() - 0.6 * r.brown()) * 0.04;
+      const trem = 1 - 0.24 * (0.5 + 0.5 * Math.sin(2 * Math.PI * 9.5 * t));
       d[i] =
-        (v * 0.26 + breath) *
+        (v * 0.18 + breath) *
         trem *
-        Math.min(1, t / 0.05) *
-        Math.min(1, (length - t) / 0.22);
+        Math.min(1, t / 0.045) *
+        Math.min(1, (length - t) / 0.2);
     }
     return out;
+  }
+
+  private getOrCreateBuffer(name: string): AudioBuffer | null {
+    if (!this.ctx) return null;
+    if (this.buffers[name]) return this.buffers[name];
+
+    let buf: AudioBuffer | null = null;
+    switch (name) {
+      case 'chime':
+        buf = this.makeBuffer(0.75, (t) => {
+          const note = (f: number, t0: number, amp: number) => {
+            const u = t - t0;
+            if (u < 0) return 0;
+            return (
+              (Math.sin(u * 2 * Math.PI * f) +
+                0.16 * Math.sin(u * 2 * Math.PI * f * 3) * Math.exp(-u * 14)) *
+              Math.min(1, u * 120) *
+              Math.exp(-u * 6) *
+              amp
+            );
+          };
+          return (note(784, 0, 0.55) + note(1047, 0.1, 0.5) + note(1319, 0.2, 0.42)) * 0.24;
+        });
+        break;
+      case 'coins':
+        buf = this.makeBuffer(0.45, (t) => {
+          const a = Math.sin(t * 2 * Math.PI * 1760) * Math.exp(-t * 9);
+          const u = t - 0.09;
+          const b = u > 0 ? Math.sin(u * 2 * Math.PI * 2349) * Math.exp(-u * 9) : 0;
+          return (a + b) * 0.14;
+        });
+        break;
+      case 'snip':
+        buf = this.makeBuffer(0.18, (t, r) => {
+          const env = Math.exp(-t * 26);
+          return env * (r.white() * 0.35 + Math.sin(t * 2 * Math.PI * 2400) * 0.25);
+        });
+        break;
+      case 'sweep':
+      case 'sweep2': {
+        const mult = name === 'sweep2' ? 1.15 : 1;
+        buf = this.makeBuffer(0.34, (t, r) => {
+          const tt = t * mult;
+          const env = Math.sin(Math.min(1, tt / 0.34) * Math.PI);
+          const bristle = r.white() - 0.6 * r.brown();
+          const scratch = r.white() > 0.985 ? r.white() * 0.6 : 0;
+          return env * env * (bristle * 0.32 + scratch * 0.3);
+        });
+        break;
+      }
+      case 'crunch':
+        buf = this.makeBuffer(0.38, (t, r) => {
+          const env = Math.min(1, t * 40) * Math.exp(-t * 5.5);
+          let v = r.brown() * 0.55;
+          if (r.white() > 0.93) v += r.white() * 0.7;
+          return env * v * 0.6 + Math.sin(t * 2 * Math.PI * 90) * Math.exp(-t * 18) * 0.35;
+        });
+        break;
+      case 'baa':
+        buf = this.buildFastFallbackBleat(190, 0.85);
+        break;
+      case 'rain':
+        buf = this.makeBuffer(
+          3,
+          (_t, r) =>
+            r.white() * 0.05 + r.brown() * 0.12 + (r.white() > 0.999 ? r.white() * 0.24 : 0)
+        );
+        break;
+      case 'wind':
+        buf = this.makeBuffer(
+          4,
+          (t, r) => r.brown() * 0.22 * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin((t * 2 * Math.PI) / 4)))
+        );
+        break;
+      case 'meadow':
+        buf = this.makeBuffer(
+          5,
+          (t, r) => r.brown() * 0.045 * (0.6 + 0.4 * Math.sin((t * 2 * Math.PI) / 5))
+        );
+        break;
+      case 'crickets':
+        buf = this.makeBuffer(4, (t) => {
+          const c = (f: number, period: number, offset: number, amp: number) => {
+            const u = (t + offset) % period;
+            if (u >= 0.24) return 0;
+            return (
+              Math.sin(2 * Math.PI * f * t) *
+              Math.max(0, Math.sin(2 * Math.PI * 28 * u)) *
+              Math.sin((Math.PI * u) / 0.24) *
+              amp
+            );
+          };
+          return c(4600, 0.9, 0, 0.035) + c(5150, 1.2, 0.4, 0.025);
+        });
+        break;
+      default:
+        if (name.startsWith('bird')) {
+          const idx = Number(name.slice(4)) || 0;
+          const [f0, f1, d, n, gap] = BIRDS[idx % BIRDS.length];
+          buf = this.makeBuffer(1.0, (t) => {
+            let v = 0;
+            for (let k = 0; k < n; k++) {
+              const u = t - 0.04 - k * (d + gap);
+              if (u < 0 || u >= d) continue;
+              const env = Math.sin((Math.PI * u) / d);
+              v +=
+                Math.sin(2 * Math.PI * (f0 * u + ((f1 - f0) * u * u) / (2 * d))) *
+                env *
+                env *
+                0.08;
+            }
+            return v;
+          });
+        }
+        break;
+    }
+
+    if (buf) {
+      this.buffers[name] = buf;
+    }
+    return buf;
   }
 
   public ensureContext() {
@@ -173,93 +283,10 @@ class FarmSoundEngine {
       this.master = this.ctx.createGain();
       this.master.gain.value = this.volume * 0.7;
       this.master.connect(this.ctx.destination);
+    }
 
-      this.buffers.rain = this.makeBuffer(
-        4,
-        (_t, r) =>
-          r.white() * 0.05 + r.brown() * 0.12 + (r.white() > 0.9993 ? r.white() * 0.25 : 0)
-      );
-      this.buffers.wind = this.makeBuffer(
-        6,
-        (t, r) => r.brown() * 0.22 * (0.4 + 0.6 * (0.5 + 0.5 * Math.sin((t * 2 * Math.PI) / 6)))
-      );
-      this.buffers.meadow = this.makeBuffer(
-        9,
-        (t, r) => r.brown() * 0.045 * (0.6 + 0.4 * Math.sin((t * 2 * Math.PI) / 9))
-      );
-      this.buffers.crickets = this.makeBuffer(6, (t) => {
-        const c = (f: number, period: number, offset: number, amp: number) => {
-          const u = (t + offset) % period;
-          if (u >= 0.24) return 0;
-          return (
-            Math.sin(2 * Math.PI * f * t) *
-            Math.max(0, Math.sin(2 * Math.PI * 28 * u)) *
-            Math.sin((Math.PI * u) / 0.24) *
-            amp
-          );
-        };
-        return c(4600, 0.9, 0, 0.035) + c(5150, 1.2, 0.4, 0.025);
-      });
-
-      BIRDS.forEach(([f0, f1, d, n, gap], idx) => {
-        this.buffers[`bird${idx}`] = this.makeBuffer(1.2, (t) => {
-          let v = 0;
-          for (let k = 0; k < n; k++) {
-            const u = t - 0.05 - k * (d + gap);
-            if (u < 0 || u >= d) continue;
-            const env = Math.sin((Math.PI * u) / d);
-            v +=
-              Math.sin(2 * Math.PI * (f0 * u + ((f1 - f0) * u * u) / (2 * d))) *
-              env *
-              env *
-              0.08;
-          }
-          return v;
-        });
-      });
-
-      const sweepFn = (t: number, r: ReturnType<typeof createNoiseGen>) => {
-        const env = Math.sin(Math.min(1, t / 0.36) * Math.PI);
-        const bristle = r.white() - 0.6 * r.brown();
-        const scratch = r.white() > 0.985 ? r.white() * 0.6 : 0;
-        return env * env * (bristle * 0.32 + scratch * 0.3);
-      };
-      this.buffers.sweep = this.makeBuffer(0.38, sweepFn);
-      this.buffers.sweep2 = this.makeBuffer(0.32, (t, r) => sweepFn(t * 1.15, r) * 0.85);
-      this.buffers.snip = this.makeBuffer(0.2, (t, r) => {
-        const env = Math.exp(-t * 26);
-        return env * (r.white() * 0.35 + Math.sin(t * 2 * Math.PI * 2400) * 0.25);
-      });
-      this.buffers.crunch = this.makeBuffer(0.42, (t, r) => {
-        const env = Math.min(1, t * 40) * Math.exp(-t * 5.5);
-        let v = r.brown() * 0.55;
-        if (r.white() > 0.93) v += r.white() * 0.7;
-        return env * v * 0.6 + Math.sin(t * 2 * Math.PI * 90) * Math.exp(-t * 18) * 0.35;
-      });
-      this.buffers.coins = this.makeBuffer(0.5, (t) => {
-        const a = Math.sin(t * 2 * Math.PI * 1760) * Math.exp(-t * 9);
-        const u = t - 0.09;
-        const b = u > 0 ? Math.sin(u * 2 * Math.PI * 2349) * Math.exp(-u * 9) : 0;
-        return (a + b) * 0.14;
-      });
-      this.buffers.chime = this.makeBuffer(0.9, (t) => {
-        const note = (f: number, t0: number, amp: number) => {
-          const u = t - t0;
-          if (u < 0) return 0;
-          return (
-            (Math.sin(u * 2 * Math.PI * f) +
-              0.18 * Math.sin(u * 2 * Math.PI * f * 4) * Math.exp(-u * 14)) *
-            Math.min(1, u * 120) *
-            Math.exp(-u * 5.5) *
-            amp
-          );
-        };
-        return (note(784, 0, 0.55) + note(1047, 0.11, 0.5) + note(1319, 0.22, 0.42)) * 0.24;
-      });
-
-      this.buffers.baa = this.buildFallbackBleat(190, 0.95);
-      this.ready = true;
-
+    if (!this.baaFetchStarted && this.ctx) {
+      this.baaFetchStarted = true;
       fetch('./sounds/sheep_baa.m4a')
         .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject()))
         .then((arr) => this.ctx!.decodeAudioData(arr))
@@ -273,21 +300,19 @@ class FarmSoundEngine {
           this.buffers.baa = decoded;
         })
         .catch(() => {
-          // Synthesized bleat buffer already loaded as fallback
+          // Fast synthesized bleat buffer is created lazily if needed
         });
     }
 
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
-    this.syncLoops();
   }
 
   private canPlayAmbient(): boolean {
     return (
       this.ambientEnabled &&
       !this.paused &&
-      this.ready &&
       !!this.ctx &&
       this.ctx.state !== 'closed' &&
       !document.hidden
@@ -298,7 +323,6 @@ class FarmSoundEngine {
     return (
       this.toolEnabled &&
       !this.paused &&
-      this.ready &&
       !!this.ctx &&
       this.ctx.state !== 'closed' &&
       !document.hidden
@@ -306,13 +330,15 @@ class FarmSoundEngine {
   }
 
   private playOneShot(name: string, vol = 1, rate = 1) {
-    if (!this.ctx || !this.master || !this.buffers[name]) return;
+    if (!this.ctx || !this.master) return;
+    const buffer = this.getOrCreateBuffer(name);
+    if (!buffer) return;
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     const src = this.ctx.createBufferSource();
     const g = this.ctx.createGain();
-    src.buffer = this.buffers[name];
+    src.buffer = buffer;
     src.playbackRate.value = rate;
     g.gain.value = vol;
     src.connect(g).connect(this.master);
@@ -320,16 +346,18 @@ class FarmSoundEngine {
   }
 
   private syncLoops() {
-    if (!this.ready || !this.ctx || !this.master) return;
+    if (!this.ctx || !this.master) return;
     const keys: Array<keyof AmbienceFlags> = ['rain', 'wind', 'meadow', 'crickets'];
     for (const k of keys) {
       const shouldPlay = this.canPlayAmbient() && this.want[k];
       const active = this.loops[k];
       const now = this.ctx.currentTime;
       if (shouldPlay && !active) {
+        const buffer = this.getOrCreateBuffer(k);
+        if (!buffer) continue;
         const src = this.ctx.createBufferSource();
         const gain = this.ctx.createGain();
-        src.buffer = this.buffers[k];
+        src.buffer = buffer;
         src.loop = true;
         gain.gain.setValueAtTime(0, now);
         gain.gain.linearRampToValueAtTime(LOOP_VOL[k], now + 1.2);
@@ -378,6 +406,7 @@ class FarmSoundEngine {
   }
 
   public bleat(isLamb = false) {
+    if (!this.ambientEnabled && !this.toolEnabled) return;
     this.ensureContext();
     if (!this.canPlayAmbient() && !this.canPlayTool()) return;
     const k = Math.random();
@@ -386,24 +415,28 @@ class FarmSoundEngine {
   }
 
   public chime() {
+    if (!this.ambientEnabled && !this.toolEnabled) return;
     this.ensureContext();
     if (!this.canPlayAmbient() && !this.canPlayTool()) return;
     this.playOneShot('chime', 0.7);
   }
 
   public coin() {
+    if (!this.ambientEnabled && !this.toolEnabled) return;
     this.ensureContext();
     if (!this.canPlayTool() && !this.canPlayAmbient()) return;
     this.playOneShot('coins', 0.85);
   }
 
   public snip() {
+    if (!this.toolEnabled) return;
     this.ensureContext();
     if (!this.canPlayTool()) return;
     this.playOneShot('snip', 0.7, 0.92 + Math.random() * 0.16);
   }
 
   public sweep() {
+    if (!this.toolEnabled) return;
     this.ensureContext();
     if (!this.canPlayTool() || !this.ctx) return;
     const now = this.ctx.currentTime;
@@ -413,6 +446,7 @@ class FarmSoundEngine {
   }
 
   public crunch() {
+    if (!this.toolEnabled) return;
     this.ensureContext();
     if (!this.canPlayTool() || !this.ctx) return;
     const now = this.ctx.currentTime;

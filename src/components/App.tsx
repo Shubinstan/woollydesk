@@ -59,6 +59,9 @@ export const App: React.FC = () => {
   const [farmState, setFarmState] = useState<FarmState>(() => {
     const saved = nativeBridge.loadFarmState();
     if (saved && Array.isArray(saved.sheep) && saved.settings) {
+      if ((saved.settings.language as string) === 'ru') {
+        saved.settings.language = 'system';
+      }
       // Upgrade v1 layout (where starter fence/trees sat inside desktop icon margins) to safe v2 pasture!
       if ((saved.version ?? 1) < 2) {
         const freshLayout = createInitialFarmState(saved.settings);

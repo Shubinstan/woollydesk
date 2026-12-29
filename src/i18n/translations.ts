@@ -1,11 +1,20 @@
 import { LanguageCode, ResolvedLanguage } from '../types/farm';
 
 export function resolveLanguage(setting: LanguageCode): ResolvedLanguage {
-  if (setting !== 'system') return setting;
-  const nav = (typeof navigator !== 'undefined' ? navigator.language : 'en').toLowerCase();
-  if (nav.startsWith('uk')) return 'uk';
-  if (nav.startsWith('pl')) return 'pl';
-  if (nav.startsWith('ru')) return 'ru';
+  if (setting === 'uk' || setting === 'pl' || setting === 'en') return setting;
+  // System auto-detect among Ukrainian, Polish, and English (defaults to English; never Russian)
+  const langs =
+    typeof navigator !== 'undefined'
+      ? navigator.languages && navigator.languages.length > 0
+        ? navigator.languages
+        : [navigator.language || 'en']
+      : ['en'];
+  for (const raw of langs) {
+    const nav = String(raw).toLowerCase();
+    if (nav.startsWith('uk')) return 'uk';
+    if (nav.startsWith('pl')) return 'pl';
+    if (nav.startsWith('en')) return 'en';
+  }
   return 'en';
 }
 

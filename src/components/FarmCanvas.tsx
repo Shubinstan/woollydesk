@@ -156,9 +156,41 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     lastPathPt: null,
   });
 
+  const livePropsRef = useRef({
+    occluded,
+    activeTool,
+    buildAction,
+    selectedSheepId,
+    onSelectSheep,
+    onPetSheep,
+    onShearSheep,
+    onClickObject,
+    onStateMutated,
+    onHoverInteractiveChange,
+    onPushToast,
+  });
+  livePropsRef.current = {
+    occluded,
+    activeTool,
+    buildAction,
+    selectedSheepId,
+    onSelectSheep,
+    onPetSheep,
+    onShearSheep,
+    onClickObject,
+    onStateMutated,
+    onHoverInteractiveChange,
+    onPushToast,
+  };
+  const wakeInteractionRef = useRef<(() => void) | null>(null);
+
   useEffect(() => {
-    preloadCoreSprites();
-  }, []);
+    preloadCoreSprites(getActiveSeason(stateRef.current));
+  }, [stateRef]);
+
+  useEffect(() => {
+    wakeInteractionRef.current?.();
+  }, [activeTool, buildAction, selectedSheepId, occluded]);
 
   // Spawn helper for floating particles (capped at 110 to prevent memory growth)
   const spawnParticle = (p: Omit<Particle, 'maxLife'>) => {
@@ -179,8 +211,14 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     let lastTime = performance.now();
     let lastDrawTime = 0;
     let lastInteractionMs = 0;
+    let lastHoverHitMs = 0;
     let lastHitboxSyncMs = 0;
     let lastWallpaperKey = '';
+
+    wakeInteractionRef.current = () => {
+      lastInteractionMs = performance.now();
+      lastWallpaperKey = '';
+    };
 
     // Diagonal hatched shadow pattern cache
     const hatchCanvas = document.createElement('canvas');
@@ -276,7 +314,8 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       lastHitboxSyncMs = nowMs;
 
       const st = stateRef.current;
-      const forceAll = activeTool !== 'hand' || buildAction.kind !== 'none';
+      const lp = livePropsRef.current;
+      const forceAll = lp.activeTool !== 'hand' || lp.buildAction.kind !== 'none';
       const rects: Array<[number, number, number, number]> = [];
 
       if (!forceAll && st.settings.sheepAboveIcons) {
@@ -334,9 +373,10 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
 
     const renderFrame = (nowMs: number) => {
       const st = stateRef.current;
+      const lp = livePropsRef.current;
 
       // 0% CPU/GPU fast sleep when paused, tab hidden, or covered by fullscreen/maximized app!
-      if (occluded || document.hidden) {
+      if (lp.occluded || document.hidden) {
         sleepTimerId = window.setTimeout(() => {
           rafId = requestAnimationFrame(renderFrame);
         }, 750);
@@ -350,8 +390,8 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       // - 2 FPS idle check when farm is explicitly paused
       const recentlyInteracted =
         nowMs - lastInteractionMs < 2500 ||
-        activeTool !== 'hand' ||
-        buildAction.kind !== 'none' ||
+        lp.activeTool !== 'hand' ||
+        lp.buildAction.kind !== 'none' ||
         particlesRef.current.length > 0;
       const checkSeason = getActiveSeason(st);
       const checkWeather = getActiveWeather(st, checkSeason);
@@ -524,8 +564,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             const pw = 92 * unitScale * (0.45 + 0.55 * Math.max(0.1, p.amount));
             const ph = (pw * img.naturalHeight) / img.naturalWidth;
             ctx.save();
-            if (isNight) ctx.filter = 'brightness(0.80) saturate(0.88)';
-            ctx.globalAlpha = Math.max(0.3, p.amount);
+            ctx.globalAlpha = Math.max(0.3, p.amount) * (isNight ? 0.86 : 1);
             ctx.drawImage(img, p.x * W - pw / 2, py - ph * 0.78, pw, ph);
             ctx.restore();
           },
@@ -624,7 +663,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               ctx.arc(ox, oy - dh * 0.45, haloR, 0, Math.PI * 2);
               ctx.fill();
             } else if (isNight && !cat.glowsAtNight) {
-              ctx.filter = 'brightness(0.80) saturate(0.88)';
+              ctx.globalAlpha = 0.88;
             }
 
             ctx.translate(ox, oy);
@@ -680,7 +719,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 : 0;
 
             // Selection golden ring under selected sheep (matches shot_3.webp!)
-            if (selectedSheepId === sh.id) {
+            if (lp.selectedSheepId === sh.id) {
               ctx.save();
               ctx.strokeStyle = '#E6B64E';
               ctx.lineWidth = 2.4 * unitScale;
@@ -700,9 +739,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               ctx.restore();
             }
 
-            // Sheep sprite (crisp nighttime visibility — never dull grey!)
+            // Sheep sprite (0 CSS filters = blazing fast hardware drawImage!)
             ctx.save();
-            if (isNight) ctx.filter = 'brightness(0.88) saturate(0.94)';
+            if (isNight) ctx.globalAlpha = 0.96;
             ctx.translate(sx, sy - hopOffset);
             if (sh.dir < 0) ctx.scale(-1, 1);
             ctx.drawImage(img, -baseW * 0.48, -baseH * 0.9, baseW, baseH);
@@ -748,7 +787,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               ctx.restore();
             }
 
-            if (st.settings.showNamesOnHover && isHovered && selectedSheepId !== sh.id) {
+            if (st.settings.showNamesOnHover && isHovered && lp.selectedSheepId !== sh.id) {
               const ny = sy - baseH * 0.98 - hopOffset - (sh.moodBubble ? 24 * unitScale : 0);
               ctx.save();
               ctx.font = `700 ${Math.round(13 * unitScale)}px Nunito, sans-serif`;
@@ -780,7 +819,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
 
       const drawForegroundFx =
         drawSheepAndFx ||
-        (renderRole === 'overlay' && (buildAction.kind !== 'none' || activeTool !== 'hand'));
+        (renderRole === 'overlay' && (lp.buildAction.kind !== 'none' || lp.activeTool !== 'hand'));
 
       if (drawForegroundFx) {
       // ── 4. Spirit Clouds (gentle old age farewell) ──
@@ -803,20 +842,21 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
 
       // ── 5. Build Mode Ghost Preview ──
       const ptr = pointerRef.current;
-      if (ptr.x > 0 && buildAction.kind !== 'none') {
-        if (buildAction.kind === 'place') {
-          const cat = SHOP_ITEMS.find((i) => i.id === buildAction.itemId);
+      const curBuild = lp.buildAction;
+      if (ptr.x > 0 && curBuild.kind !== 'none') {
+        if (curBuild.kind === 'place') {
+          const cat = SHOP_ITEMS.find((i) => i.id === curBuild.itemId);
           if (cat) {
             ctx.save();
             ctx.globalAlpha = 0.68;
-            if (buildAction.itemId === 'waterTrough') {
+            if (curBuild.itemId === 'waterTrough') {
               drawWaterTrough(ctx, ptr.x, ptr.y, unitScale, 80, false, false);
-            } else if (buildAction.itemId === 'hayFeeder') {
+            } else if (curBuild.itemId === 'hayFeeder') {
               drawHayFeeder(ctx, ptr.x, ptr.y, unitScale, 12, false);
             } else {
               const img =
-                buildAction.category === 'building'
-                  ? getHouseSprite(buildAction.itemId, season, isNight)
+                curBuild.category === 'building'
+                  ? getHouseSprite(curBuild.itemId, season, isNight)
                   : getSprite(cat.spriteKey);
               if (isReady(img)) {
                 const dw = cat.widthRatio * W;
@@ -826,7 +866,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             }
             ctx.restore();
           }
-        } else if (buildAction.kind === 'fence' && ptr.fenceStart) {
+        } else if (curBuild.kind === 'fence' && ptr.fenceStart) {
           ctx.save();
           ctx.globalAlpha = 0.75;
           drawFenceSegment(
@@ -835,8 +875,8 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             ptr.fenceStart.y,
             ptr.x,
             ptr.y,
-            buildAction.style,
-            buildAction.isGate,
+            curBuild.style,
+            curBuild.isGate,
             false,
             unitScale,
             false
@@ -1061,10 +1101,10 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       particlesRef.current = particlesRef.current.filter((p) => p.life > 0);
 
       // ── 8. Active Interactive Tool Cursor ──
-      if (activeTool !== 'hand' && ptr.x > -100 && buildAction.kind === 'none') {
+      if (lp.activeTool !== 'hand' && ptr.x > -100 && lp.buildAction.kind === 'none') {
         drawToolCursor(
           ctx,
-          activeTool,
+          lp.activeTool,
           ptr.x,
           ptr.y,
           ptr.down,
@@ -1083,13 +1123,16 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     // ── Pointer & Tool Interactions ──
     const applyDragTool = (x: number, y: number, dx: number, dy: number) => {
       const st = stateRef.current;
+      const lp = livePropsRef.current;
+      const curTool = lp.activeTool;
+      const curBuild = lp.buildAction;
       const rect = canvas.getBoundingClientRect();
       const W = rect.width;
       const H = rect.height;
       const moved = Math.hypot(dx, dy);
       if (moved < 0.5) return;
 
-      if (buildAction.kind === 'path') {
+      if (curBuild.kind === 'path') {
         const nx = x / W;
         const ny = y / H;
         const last = pointerRef.current.lastPathPt;
@@ -1100,13 +1143,13 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             st.paths.push({ x: nx, y: ny, r: 0.014 });
           }
           pointerRef.current.lastPathPt = { x: nx, y: ny };
-          onStateMutated();
+          lp.onStateMutated();
         }
         return;
       }
 
-      if (activeTool === 'broom' || activeTool === 'shovel') {
-        const wantKind = activeTool === 'broom' ? 'leaves' : 'snow';
+      if (curTool === 'broom' || curTool === 'shovel') {
+        const wantKind = curTool === 'broom' ? 'leaves' : 'snow';
         const reach = Math.max(38, W * 0.05);
         let changed = false;
         for (const p of st.piles) {
@@ -1116,11 +1159,11 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           if (Math.hypot(cx - x, (cy - y) * 1.3) > reach) continue;
           p.amount -= moved * 0.0065;
           changed = true;
-          if (activeTool === 'broom') farmSound.sweep();
+          if (curTool === 'broom') farmSound.sweep();
           else farmSound.crunch();
 
           for (let k = 0; k < 2; k++) {
-            if (activeTool === 'broom') {
+            if (curTool === 'broom') {
               spawnParticle({
                 kind: 'leaf',
                 x: cx + (Math.random() - 0.5) * 26,
@@ -1170,9 +1213,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         }
         if (changed) {
           st.piles = st.piles.filter((p) => p.amount > 0);
-          onStateMutated();
+          lp.onStateMutated();
         }
-      } else if (activeTool === 'scythe') {
+      } else if (curTool === 'scythe') {
         const reach = Math.max(36, W * 0.045);
         let mowed = 0;
         for (const g of st.grass) {
@@ -1187,19 +1230,21 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         if (mowed > 0) {
           farmSound.sweep();
           st.hayStored += mowed;
-          onStateMutated();
+          lp.onStateMutated();
         }
-      } else if (activeTool === 'shears') {
+      } else if (curTool === 'shears') {
         const { hitSheep } = hitTestEntities(x, y, W, H);
         if (hitSheep && hitSheep.ageYears >= 1 && hitSheep.wool >= 50) {
-          onShearSheep(hitSheep.id, x, y);
+          lp.onShearSheep(hitSheep.id, x, y);
         }
       }
     };
 
     const onPointerMove = (e: PointerEvent) => {
       if (renderRole === 'wallpaper' && stateRef.current.settings.sheepAboveIcons) return;
-      lastInteractionMs = performance.now();
+      const now = performance.now();
+      lastInteractionMs = now;
+      const lp = livePropsRef.current;
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
@@ -1215,7 +1260,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         if (obj) {
           obj.x = Math.min(0.95, Math.max(0.05, x / rect.width));
           obj.y = Math.min(0.95, Math.max(0.22, y / rect.height));
-          onStateMutated();
+          lp.onStateMutated();
         }
         return;
       }
@@ -1224,29 +1269,37 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         applyDragTool(x, y, dx, dy);
       }
 
+      // Throttle hover entity hit-testing to 30 Hz so mouse movement consumes ~0% CPU
+      if (now - lastHoverHitMs < 32) return;
+      lastHoverHitMs = now;
+
       const { hitSheep, hitObj, hitGateId } = hitTestEntities(x, y, rect.width, rect.height);
       ptr.hoveredSheepId = hitSheep?.id ?? null;
       ptr.hoveredObjId = hitObj?.id ?? null;
       ptr.hoveredGateId = hitGateId;
 
-      const domEl = document.elementFromPoint(e.clientX, e.clientY);
-      const overUi = !!domEl?.closest(
-        '.wd-edge-dock, .wd-sheep-card, .wd-floating-win, .wd-build-bar, .wd-hang-star, .wd-mac-menubar, .wd-cloud-popover'
-      );
-
-      const interactive =
-        overUi ||
-        activeTool !== 'hand' ||
-        buildAction.kind !== 'none' ||
-        !!hitSheep ||
-        !!hitObj ||
-        !!hitGateId;
-      onHoverInteractiveChange(interactive);
+      if (nativeBridge.isNativeDesktop()) {
+        const domEl = document.elementFromPoint(e.clientX, e.clientY);
+        const overUi = !!domEl?.closest(
+          '.wd-edge-dock, .wd-sheep-card, .wd-floating-win, .wd-build-bar, .wd-hang-star, .wd-mac-menubar, .wd-cloud-popover'
+        );
+        const interactive =
+          overUi ||
+          lp.activeTool !== 'hand' ||
+          lp.buildAction.kind !== 'none' ||
+          !!hitSheep ||
+          !!hitObj ||
+          !!hitGateId;
+        lp.onHoverInteractiveChange(interactive);
+      }
     };
 
     const onPointerDown = (e: PointerEvent) => {
       if (e.button !== 0) return;
       lastInteractionMs = performance.now();
+      const lp = livePropsRef.current;
+      const curTool = lp.activeTool;
+      const curBuild = lp.buildAction;
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
@@ -1260,11 +1313,11 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       ptr.lastPathPt = null;
 
       // Build Mode handling
-      if (buildAction.kind === 'place') {
-        const cat = SHOP_ITEMS.find((i) => i.id === buildAction.itemId);
+      if (curBuild.kind === 'place') {
+        const cat = SHOP_ITEMS.find((i) => i.id === curBuild.itemId);
         if (cat) {
           if (st.coins < cat.priceCoins) {
-            onPushToast('Not enough coins!');
+            lp.onPushToast('Not enough coins!');
             return;
           }
           st.coins -= cat.priceCoins;
@@ -1278,24 +1331,24 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             animUntil: performance.now() + 700,
           });
           farmSound.chime();
-          onStateMutated();
+          lp.onStateMutated();
         }
         return;
       }
 
-      if (buildAction.kind === 'fence') {
+      if (curBuild.kind === 'fence') {
         ptr.fenceStart = { x, y };
         return;
       }
 
-      if (buildAction.kind === 'path') {
+      if (curBuild.kind === 'path') {
         st.paths.push({ x: x / W, y: y / H, r: 0.014 });
         ptr.lastPathPt = { x: x / W, y: y / H };
-        onStateMutated();
+        lp.onStateMutated();
         return;
       }
 
-      if (buildAction.kind === 'move') {
+      if (curBuild.kind === 'move') {
         const { hitObj } = hitTestEntities(x, y, W, H);
         if (hitObj) {
           ptr.draggingObjId = hitObj.id;
@@ -1303,18 +1356,18 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         return;
       }
 
-      if (buildAction.kind === 'erase') {
+      if (curBuild.kind === 'erase') {
         const { hitObj, hitGateId } = hitTestEntities(x, y, W, H);
         if (hitObj) {
           const cat = SHOP_ITEMS.find((i) => i.id === hitObj.itemId);
           if (cat) st.coins += Math.round(cat.priceCoins * 0.5);
           st.objects = st.objects.filter((o) => o.id !== hitObj.id);
-          onStateMutated();
+          lp.onStateMutated();
           return;
         }
         if (hitGateId) {
           st.fences = st.fences.filter((f) => f.id !== hitGateId);
-          onStateMutated();
+          lp.onStateMutated();
           return;
         }
         // Erase nearest fence or path point
@@ -1325,20 +1378,20 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         );
         if (fenceIdx >= 0) {
           st.fences.splice(fenceIdx, 1);
-          onStateMutated();
+          lp.onStateMutated();
           return;
         }
         const beforePaths = st.paths.length;
         st.paths = st.paths.filter((pt) => Math.hypot(pt.x - nx, pt.y - ny) > 0.032);
-        if (st.paths.length !== beforePaths) onStateMutated();
+        if (st.paths.length !== beforePaths) lp.onStateMutated();
         return;
       }
 
       // Active tool single click
-      if (activeTool === 'shears') {
+      if (curTool === 'shears') {
         const { hitSheep } = hitTestEntities(x, y, W, H);
         if (hitSheep && hitSheep.ageYears >= 1 && hitSheep.wool >= 50) {
-          onShearSheep(hitSheep.id, x, y);
+          lp.onShearSheep(hitSheep.id, x, y);
           spawnParticle({
             kind: 'wool',
             x,
@@ -1355,7 +1408,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         return;
       }
 
-      if (activeTool !== 'hand') {
+      if (curTool !== 'hand') {
         applyDragTool(x, y, 4, 4);
         return;
       }
@@ -1363,9 +1416,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       // Hand pointer mode: Sheep, Gate, or Building
       const { hitSheep, hitObj, hitGateId } = hitTestEntities(x, y, W, H);
       if (hitSheep) {
-        if (selectedSheepId === hitSheep.id) {
+        if (lp.selectedSheepId === hitSheep.id) {
           // Second click pets the sheep! (matches WoollyDesk guide: "Click a sheep to meet it. Click again to pet it.")
-          onPetSheep(hitSheep.id);
+          lp.onPetSheep(hitSheep.id);
           spawnParticle({
             kind: 'heart',
             x: hitSheep.x * W,
@@ -1378,19 +1431,19 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             variant: 0,
           });
         } else {
-          onSelectSheep(hitSheep.id, { x: hitSheep.x * W, y: hitSheep.y * H });
+          lp.onSelectSheep(hitSheep.id, { x: hitSheep.x * W, y: hitSheep.y * H });
         }
         return;
       }
 
-      onSelectSheep(null);
+      lp.onSelectSheep(null);
 
       if (hitGateId) {
         const seg = st.fences.find((f) => f.id === hitGateId);
         if (seg) {
           seg.gateOpen = !seg.gateOpen;
           farmSound.snip();
-          onStateMutated();
+          lp.onStateMutated();
         }
         return;
       }
@@ -1449,13 +1502,15 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         } else {
           farmSound.chime();
         }
-        onClickObject(hitObj, x, y);
+        lp.onClickObject(hitObj, x, y);
       }
     };
 
     const onPointerUp = (e: PointerEvent) => {
       const ptr = pointerRef.current;
-      if (buildAction.kind === 'fence' && ptr.fenceStart) {
+      const lp = livePropsRef.current;
+      const curBuild = lp.buildAction;
+      if (curBuild.kind === 'fence' && ptr.fenceStart) {
         const rect = canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
@@ -1466,16 +1521,16 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           }
           stateRef.current.fences.push({
             id: uid('fence'),
-            style: buildAction.style,
+            style: curBuild.style,
             x1: ptr.fenceStart.x / rect.width,
             y1: ptr.fenceStart.y / rect.height,
             x2: x / rect.width,
             y2: y / rect.height,
-            isGate: buildAction.isGate,
+            isGate: curBuild.isGate,
             gateOpen: false,
           });
           farmSound.snip();
-          onStateMutated();
+          lp.onStateMutated();
         }
       }
       ptr.down = false;
@@ -1484,33 +1539,19 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       ptr.lastPathPt = null;
     };
 
-    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
     canvas.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointerup', onPointerUp, { passive: true });
 
     return () => {
+      wakeInteractionRef.current = null;
       cancelAnimationFrame(rafId);
       window.clearTimeout(sleepTimerId);
       window.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointerup', onPointerUp);
     };
-  }, [
-    activeTool,
-    buildAction,
-    occluded,
-    onClickObject,
-    onHoverInteractiveChange,
-    onPetSheep,
-    onPushToast,
-    onSelectSheep,
-    onShearSheep,
-    onStateMutated,
-    renderRole,
-    selectedSheepId,
-    spiritsRef,
-    stateRef,
-  ]);
+  }, [renderRole, spiritsRef, stateRef]);
 
   return (
     <canvas

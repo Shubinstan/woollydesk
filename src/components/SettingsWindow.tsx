@@ -152,10 +152,9 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({
               }
             >
               <option value="system">{t.langSystem}</option>
+              <option value="en">English</option>
               <option value="uk">Українська</option>
               <option value="pl">Polski</option>
-              <option value="en">English</option>
-              <option value="ru">Русский</option>
             </select>
           </div>
         </div>
