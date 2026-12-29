@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FOLDER_PALETTE, STAR_SWATCHES } from '../data/catalog';
 import { TranslationDict } from '../i18n/translations';
 import {
@@ -37,11 +37,34 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({
   const [pos, setPos] = useState({ x: 180, y: 54 });
   const [cityDraft, setCityDraft] = useState(settings.cityQuery);
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const winRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ dragging: boolean; ox: number; oy: number }>({
     dragging: false,
     ox: 0,
     oy: 0,
   });
+
+  // Close Settings when clicking anywhere outside the window!
+  useEffect(() => {
+    if (standalone) return;
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!winRef.current || !target) return;
+      if (
+        !winRef.current.contains(target) &&
+        !target.closest('.wd-drawer-pills, .wd-cloud-popover')
+      ) {
+        onClose();
+      }
+    };
+    const timer = window.setTimeout(() => {
+      document.addEventListener('pointerdown', handleOutside, true);
+    }, 30);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerdown', handleOutside, true);
+    };
+  }, [onClose, standalone]);
 
   const Toggle = ({
     on,
@@ -60,6 +83,7 @@ export const SettingsWindow: React.FC<SettingsWindowProps> = ({
 
   return (
     <div
+      ref={winRef}
       className={`wd-floating-win wd-settings-win ${standalone ? 'standalone' : ''}`}
       style={
         standalone

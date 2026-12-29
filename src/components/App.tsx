@@ -59,6 +59,30 @@ export const App: React.FC = () => {
   const [farmState, setFarmState] = useState<FarmState>(() => {
     const saved = nativeBridge.loadFarmState();
     if (saved && Array.isArray(saved.sheep) && saved.settings) {
+      // Upgrade v1 layout (where starter fence/trees sat inside desktop icon margins) to safe v2 pasture!
+      if ((saved.version ?? 1) < 2) {
+        const freshLayout = createInitialFarmState(saved.settings);
+        const migrated: FarmState = {
+          ...saved,
+          version: 2,
+          pond: freshLayout.pond,
+          fences: freshLayout.fences,
+          paths: freshLayout.paths,
+          grass: freshLayout.grass,
+          sheep: saved.sheep.map((s) => ({
+            ...s,
+            x: Math.min(0.81, Math.max(0.18, s.x)),
+            tx: Math.min(0.81, Math.max(0.18, s.tx)),
+          })),
+          objects: saved.objects.map((o) => ({
+            ...o,
+            x: Math.min(0.81, Math.max(0.18, o.x)),
+          })),
+        };
+        const caughtUp = applyOfflineCatchup(migrated);
+        nativeBridge.saveFarmState(caughtUp, false);
+        return caughtUp;
+      }
       return applyOfflineCatchup(saved);
     }
     const fresh = createInitialFarmState();
@@ -78,6 +102,7 @@ export const App: React.FC = () => {
   const [shopOpen, setShopOpen] = useState(urlFlags.panelParam === 'shop');
   const [shopTab, setShopTab] = useState<ShopTabId>(urlFlags.tabParam);
   const [settingsOpen, setSettingsOpen] = useState(urlFlags.panelParam === 'settings');
+  const [outsideClickSeq, setOutsideClickSeq] = useState(0);
   const [occluded, setOccluded] = useState(false);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
 
@@ -150,6 +175,11 @@ export const App: React.FC = () => {
         }
       } else if (cmd.type === 'SET_OCCLUDED') {
         setOccluded(Boolean(cmd.payload));
+      } else if (cmd.type === 'OUTSIDE_CLICK') {
+        setSelectedSheepId(null);
+        setShopOpen(false);
+        setSettingsOpen(false);
+        setOutsideClickSeq((n) => n + 1);
       } else if (cmd.type === 'UPDATE_SETTINGS' && cmd.payload) {
         stateRef.current.settings = {
           ...stateRef.current.settings,
@@ -160,18 +190,20 @@ export const App: React.FC = () => {
     });
   }, [commitMutation, urlFlags.panelParam]);
 
-  // Escape key cancels active tool / build mode / selection
+  // Escape key cancels active tool / build mode / selection / open windows
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         if (buildAction.kind !== 'none') setBuildAction({ kind: 'none' });
         else if (activeTool !== 'hand') setActiveTool('hand');
+        else if (settingsOpen) setSettingsOpen(false);
+        else if (shopOpen) setShopOpen(false);
         else if (selectedSheepId) setSelectedSheepId(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeTool, buildAction.kind, selectedSheepId]);
+  }, [activeTool, buildAction.kind, selectedSheepId, settingsOpen, shopOpen]);
 
   // Main Simulation Tick — adaptive frequency (250ms normal, 2000ms when occluded by fullscreen app)
   // Avoids unnecessary React re-renders unless an inspection card or window is open!
@@ -545,12 +577,14 @@ export const App: React.FC = () => {
 
   const handleOpenShopTab = useCallback((tab: ShopTabId) => {
     setShopTab(tab);
+    setSettingsOpen(false);
     if (!nativeBridge.requestFloatingPanel('shop', tab)) {
       setShopOpen(true);
     }
   }, []);
 
   const handleOpenSettings = useCallback(() => {
+    setShopOpen(false);
     if (!nativeBridge.requestFloatingPanel('settings')) {
       setSettingsOpen(true);
     }
@@ -701,10 +735,13 @@ export const App: React.FC = () => {
           edge={farmState.settings.buttonsEdge}
           yRatio={farmState.settings.buttonsYRatio}
           activeTool={activeTool}
+          closeSignal={outsideClickSeq}
           t={t}
           onSelectTool={(tl) => {
             setActiveTool(tl);
             setBuildAction({ kind: 'none' });
+            setShopOpen(false);
+            setSettingsOpen(false);
           }}
           onOpenShopTab={handleOpenShopTab}
           onOpenSettings={handleOpenSettings}

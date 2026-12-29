@@ -6,6 +6,7 @@ interface EdgeRoundButtonsProps {
   edge: 'left' | 'right';
   yRatio: number;
   activeTool: DesktopTool;
+  closeSignal?: number;
   t: TranslationDict;
   onSelectTool: (tool: DesktopTool) => void;
   onOpenShopTab: (tab: ShopTabId) => void;
@@ -18,6 +19,7 @@ export const EdgeRoundButtons: React.FC<EdgeRoundButtonsProps> = ({
   edge,
   yRatio,
   activeTool,
+  closeSignal = 0,
   t,
   onSelectTool,
   onOpenShopTab,
@@ -35,13 +37,24 @@ export const EdgeRoundButtons: React.FC<EdgeRoundButtonsProps> = ({
   }>({ active: false, moved: false, startX: 0, startY: 0 });
 
   useEffect(() => {
-    const onDocDown = (e: MouseEvent) => {
+    setOpenMenu('none');
+  }, [closeSignal]);
+
+  useEffect(() => {
+    const onDocDown = (e: PointerEvent) => {
       if (dockRef.current && !dockRef.current.contains(e.target as Node)) {
         setOpenMenu('none');
       }
     };
-    document.addEventListener('mousedown', onDocDown);
-    return () => document.removeEventListener('mousedown', onDocDown);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenu('none');
+    };
+    document.addEventListener('pointerdown', onDocDown, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDocDown, true);
+      window.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   const handleDragStart = (e: React.PointerEvent) => {

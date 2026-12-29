@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TranslationDict } from '../i18n/translations';
 import { SheepEntity, SweaterColor } from '../types/farm';
 
@@ -41,6 +41,20 @@ export const SheepCard: React.FC<SheepCardProps> = ({
 }) => {
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(sheep.name);
+  const cardRef = useRef<HTMLDivElement | null>(null);
+
+  // Close SheepCard when clicking outside on non-canvas UI elements (canvas clicks are handled by FarmCanvas)
+  useEffect(() => {
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!cardRef.current || !target) return;
+      if (!cardRef.current.contains(target) && !target.classList.contains('wd-canvas')) {
+        onClose();
+      }
+    };
+    document.addEventListener('pointerdown', handleOutside, true);
+    return () => document.removeEventListener('pointerdown', handleOutside, true);
+  }, [onClose]);
 
   const isLamb = sheep.ageYears < 1.0;
   const moodText =
@@ -77,6 +91,7 @@ export const SheepCard: React.FC<SheepCardProps> = ({
 
   return (
     <div
+      ref={cardRef}
       className="wd-sheep-card"
       style={{
         left: `${screenX}px`,

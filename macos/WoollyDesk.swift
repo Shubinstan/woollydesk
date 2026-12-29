@@ -105,11 +105,8 @@ final class MeadowBackgroundView: NSView {
         let key = currentSeason
         if key != loadedKey {
             loadedKey = key
-            let dayFile = currentSeason == "summer" ? "farm_day_empty.webp" : "ground_\(currentSeason).webp"
+            let dayFile = "ground_\(currentSeason).webp"
             cachedDayImage = NSImage(contentsOf: assetsDir.appendingPathComponent(dayFile))
-            if cachedNightImage == nil {
-                cachedNightImage = NSImage(contentsOf: assetsDir.appendingPathComponent("farm_night_empty.webp"))
-            }
         }
     }
 
@@ -140,12 +137,8 @@ final class MeadowBackgroundView: NSView {
         }
 
         if isNight {
-            if currentSeason == "summer", let nightImg = cachedNightImage {
-                drawAspectFill(nightImg, in: b, fraction: 0.96)
-            } else {
-                NSColor(calibratedRed: 0.133, green: 0.161, blue: 0.290, alpha: 0.64).setFill()
-                b.fill(using: .sourceOver)
-            }
+            NSColor(calibratedRed: 0.133, green: 0.165, blue: 0.298, alpha: 0.48).setFill()
+            b.fill(using: .sourceOver)
         }
     }
 }
@@ -256,8 +249,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var pauseMenuItem: NSMenuItem!
     private var aboveIconsMenuItem: NSMenuItem!
 
-    // Pure native CoreGraphics wallpaper windows (0 extra WebKit processes!)
+    // Background wallpaper layer (main screen uses slow-cadence WebView BELOW Finder desktop icons so
+    // NO tree, fence, pond, or cottage EVER covers a desktop icon; extra screens use 0% CPU native MeadowBackgroundView!)
     private var wallpaperWindows: [DesktopLayerWindow] = []
+    private var wallpaperWebView: WKWebView?
     private var wallpaperViews: [MeadowBackgroundView] = []
 
     // Single lightweight interactive WebKit overlay
@@ -277,6 +272,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var folderManager: FolderColorManager!
 
     private var globalMouseMonitor: Any?
+    private var globalClickMonitor: Any?
     private var localMouseMonitor: Any?
     private var occlusionTimer: Timer?
 
@@ -327,8 +323,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     func applicationWillTerminate(_ notification: Notification) {
         if let g = globalMouseMonitor { NSEvent.removeMonitor(g) }
+        if let gc = globalClickMonitor { NSEvent.removeMonitor(gc) }
         if let l = localMouseMonitor { NSEvent.removeMonitor(l) }
         occlusionTimer?.invalidate()
+    }
+
+    // Close Shop / Settings automatically when clicking outside the window (just like clicking X!)
+    func windowDidResignKey(_ notification: Notification) {
+        guard let resignedWin = notification.object as? NSWindow else { return }
+        if resignedWin === shopWindow || resignedWin === settingsWindow {
+            resignedWin.close()
+        }
     }
 
     // Release Shop & Settings WebViews completely from RAM upon closing window
@@ -377,6 +382,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         wallpaperWindows.forEach { $0.close() }
         wallpaperWindows.removeAll()
         wallpaperViews.removeAll()
+        wallpaperWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "woollyNative")
+        wallpaperWebView = nil
 
         overlayWindow?.close()
         overlayWebView?.configuration.userContentController.removeScriptMessageHandler(forName: "woollyNative")
@@ -387,44 +394,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         guard let mainScreen = screens.first else { return }
 
         let desktopLevel = Int(CGWindowLevelForKey(.desktopWindow))
+        let belowIconsLevel = Int(CGWindowLevelForKey(.desktopIconWindow)) - 1
         let aboveIconsLevel = Int(CGWindowLevelForKey(.desktopIconWindow)) + 1
         let assetsURL = distDir.appendingPathComponent("assets")
 
-        // 1. Pure Native AppKit Meadow Wallpaper on EVERY display (0% CPU/GPU, sits BELOW Finder icons)
-        for scr in screens {
+        // 1. Wallpaper layer BELOW Finder desktop icons on EVERY display:
+        //    Main display renders world (ground, pond, paths, trees, fences, cottages) BELOW Finder icons
+        //    so 100% of desktop folders, files, and labels ALWAYS remain crisp on top!
+        for (index, scr) in screens.enumerated() {
             let win = DesktopLayerWindow(
                 contentRect: scr.frame,
                 styleMask: [.borderless],
                 backing: .buffered,
                 defer: false
             )
-            win.level = NSWindow.Level(rawValue: desktopLevel)
+            win.level = NSWindow.Level(rawValue: index == 0 ? belowIconsLevel : desktopLevel)
             win.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
             win.isOpaque = true
             win.hasShadow = false
             win.ignoresMouseEvents = true
             win.isReleasedWhenClosed = false
 
-            let bgView = MeadowBackgroundView(
-                frame: NSRect(origin: .zero, size: scr.frame.size),
-                assetsDir: assetsURL
-            )
-            bgView.updateAppearance(season: currentSeason, isNight: currentIsNight)
-            win.contentView = bgView
+            if index == 0 {
+                let wpWv = makeWebView(query: "?role=wallpaper", transparent: false)
+                win.contentView = wpWv
+                wallpaperWebView = wpWv
+            } else {
+                let bgView = MeadowBackgroundView(
+                    frame: NSRect(origin: .zero, size: scr.frame.size),
+                    assetsDir: assetsURL
+                )
+                bgView.updateAppearance(season: currentSeason, isNight: currentIsNight)
+                win.contentView = bgView
+                wallpaperViews.append(bgView)
+            }
             win.orderFront(nil)
-
             wallpaperWindows.append(win)
-            wallpaperViews.append(bgView)
         }
 
-        // 2. Single Transparent Interactive Sheep & Village Overlay on Main Display
+        // 2. Single Transparent Interactive Sheep Overlay on Main Display
         let ovWin = DesktopLayerWindow(
             contentRect: mainScreen.frame,
             styleMask: [.borderless],
             backing: .buffered,
             defer: false
         )
-        ovWin.level = NSWindow.Level(rawValue: sheepAboveIcons ? aboveIconsLevel : desktopLevel + 1)
+        ovWin.level = NSWindow.Level(rawValue: sheepAboveIcons ? aboveIconsLevel : belowIconsLevel)
         ovWin.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]
         ovWin.isOpaque = false
         ovWin.backgroundColor = .clear
@@ -449,10 +464,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         globalMouseMonitor = NSEvent.addGlobalMonitorForEvents(
             matching: [.mouseMoved, .leftMouseDragged]
         ) { _ in checkMouse() }
+
+        // Clicking anywhere outside WoollyDesk (Finder desktop, icons, other apps, empty grass)
+        // immediately closes open Shop / Settings windows, SheepCard, and Home/Tools drawers!
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown]
+        ) { [weak self] _ in
+            guard let self = self else { return }
+            self.shopWindow?.close()
+            self.settingsWindow?.close()
+            if let ov = self.overlayWebView {
+                ov.evaluateJavaScript(
+                    "window.__onWoollyNativeCommand__ && window.__onWoollyNativeCommand__({ type: 'OUTSIDE_CLICK' });",
+                    completionHandler: nil
+                )
+            }
+        }
+
         localMouseMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.mouseMoved, .leftMouseDragged]
-        ) { ev in
+            matching: [.mouseMoved, .leftMouseDragged, .leftMouseDown, .rightMouseDown]
+        ) { [weak self] ev in
             checkMouse()
+            if ev.type == .leftMouseDown || ev.type == .rightMouseDown {
+                if let self = self {
+                    if let sw = self.shopWindow, ev.window !== sw {
+                        sw.close()
+                    }
+                    if let stw = self.settingsWindow, ev.window !== stw {
+                        stw.close()
+                    }
+                }
+            }
             return ev
         }
     }
@@ -835,6 +877,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     private func allWebViews() -> [WKWebView] {
         var list: [WKWebView] = []
+        if let wp = wallpaperWebView { list.append(wp) }
         if let ov = overlayWebView { list.append(ov) }
         if let st = starsWebView { list.append(st) }
         if let sh = shopWebView { list.append(sh) }

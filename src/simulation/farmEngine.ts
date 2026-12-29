@@ -216,20 +216,21 @@ export function createDefaultSettings(): FarmSettings {
     soundVolume: 0.65,
 
     buttonsEdge: 'left',
-    buttonsYRatio: 0.66,
+    buttonsYRatio: 0.52,
   };
 }
 
 export function createInitialFarmState(preserveSettings?: FarmSettings): FarmState {
-  const pond = { x: 0.75, y: 0.62, rx: 0.145, ry: 0.135 };
+  // Safe central pasture coordinates — keeps left (x < 0.17) and right (x > 0.83) desktop icon columns completely clear!
+  const pond = { x: 0.67, y: 0.64, rx: 0.125, ry: 0.115 };
 
-  // Starter split-rail wooden pen on the left-bottom meadow (matching farm_day.webp!)
-  const penL = 0.11;
-  const penR = 0.37;
-  const penT = 0.52;
-  const penB = 0.85;
-  const gateL = 0.22;
-  const gateR = 0.265;
+  // Starter split-rail wooden pen in safe central-left pasture
+  const penL = 0.185;
+  const penR = 0.415;
+  const penT = 0.53;
+  const penB = 0.83;
+  const gateL = 0.275;
+  const gateR = 0.32;
 
   const fences: FenceSegment[] = [
     { id: uid('f'), style: 'wood', x1: penL, y1: penT, x2: penR, y2: penT, isGate: false, gateOpen: false },
@@ -240,43 +241,42 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
     { id: uid('f'), style: 'wood', x1: gateR, y1: penB, x2: penR, y2: penB, isGate: false, gateOpen: false },
   ];
 
-  // Starter curving sandy pebble garden path
+  // Starter smooth continuous curving sandy garden path
   const paths = [
-    { x: 0.242, y: 0.87, r: 0.014 },
-    { x: 0.27, y: 0.9, r: 0.014 },
-    { x: 0.32, y: 0.89, r: 0.014 },
-    { x: 0.37, y: 0.84, r: 0.014 },
-    { x: 0.415, y: 0.77, r: 0.014 },
-    { x: 0.445, y: 0.69, r: 0.014 },
-    { x: 0.46, y: 0.61, r: 0.014 },
-    { x: 0.48, y: 0.53, r: 0.014 },
-    { x: 0.52, y: 0.47, r: 0.014 },
-    { x: 0.57, y: 0.43, r: 0.014 },
+    { x: 0.298, y: 0.845, r: 0.014 },
+    { x: 0.315, y: 0.88, r: 0.014 },
+    { x: 0.355, y: 0.875, r: 0.014 },
+    { x: 0.395, y: 0.83, r: 0.014 },
+    { x: 0.43, y: 0.76, r: 0.014 },
+    { x: 0.455, y: 0.68, r: 0.014 },
+    { x: 0.475, y: 0.6, r: 0.014 },
+    { x: 0.505, y: 0.52, r: 0.014 },
+    { x: 0.545, y: 0.46, r: 0.014 },
+    { x: 0.59, y: 0.42, r: 0.014 },
   ];
 
-  // Starter objects matching farm_day.webp & shot_1.webp
+  // Starter objects strictly inside safe central meadow (away from desktop icon columns!)
   const objects: PlacedObject[] = [
-    { id: uid('obj'), itemId: 'waterTrough', category: 'utility', x: 0.325, y: 0.81, supply: 92, frozen: false },
-    { id: uid('obj'), itemId: 'hayFeeder', category: 'utility', x: 0.16, y: 0.61, supply: 14 },
-    { id: uid('obj'), itemId: 'lantern', category: 'decor', x: 0.44, y: 0.55 },
-    { id: uid('obj'), itemId: 'lantern', category: 'decor', x: 0.545, y: 0.45 },
-    { id: uid('obj'), itemId: 'decor_tree', category: 'decor', x: 0.07, y: 0.36 },
-    { id: uid('obj'), itemId: 'decor_blossomTree', category: 'decor', x: 0.51, y: 0.57 },
-    { id: uid('obj'), itemId: 'decor_tree', category: 'decor', x: 0.87, y: 0.33 },
-    { id: uid('obj'), itemId: 'decor_bush', category: 'decor', x: 0.21, y: 0.94 },
-    { id: uid('obj'), itemId: 'decor_bush', category: 'decor', x: 0.64, y: 0.92 },
-    { id: uid('obj'), itemId: 'decor_bush', category: 'decor', x: 0.89, y: 0.81 },
-    { id: uid('obj'), itemId: 'flower_0', category: 'decor', x: 0.49, y: 0.78 },
-    { id: uid('obj'), itemId: 'flower_2', category: 'decor', x: 0.53, y: 0.82 },
+    { id: uid('obj'), itemId: 'waterTrough', category: 'utility', x: 0.365, y: 0.79, supply: 92, frozen: false },
+    { id: uid('obj'), itemId: 'hayFeeder', category: 'utility', x: 0.23, y: 0.61, supply: 14 },
+    { id: uid('obj'), itemId: 'lantern', category: 'decor', x: 0.45, y: 0.56 },
+    { id: uid('obj'), itemId: 'lantern', category: 'decor', x: 0.555, y: 0.44 },
+    { id: uid('obj'), itemId: 'decor_tree', category: 'decor', x: 0.22, y: 0.34 },
+    { id: uid('obj'), itemId: 'decor_blossomTree', category: 'decor', x: 0.52, y: 0.57 },
+    { id: uid('obj'), itemId: 'decor_tree', category: 'decor', x: 0.77, y: 0.35 },
+    { id: uid('obj'), itemId: 'decor_bush', category: 'decor', x: 0.25, y: 0.91 },
+    { id: uid('obj'), itemId: 'decor_bush', category: 'decor', x: 0.61, y: 0.9 },
+    { id: uid('obj'), itemId: 'decor_bush', category: 'decor', x: 0.79, y: 0.84 },
+    { id: uid('obj'), itemId: 'flower_0', category: 'decor', x: 0.49, y: 0.77 },
+    { id: uid('obj'), itemId: 'flower_2', category: 'decor', x: 0.53, y: 0.81 },
   ];
 
-  // Lush meadow grass tufts
+  // Lush meadow grass tufts inside safe central pasture
   const grass: GrassTuft[] = [];
-  for (let i = 0; i < 68; i++) {
-    const gx = 0.06 + Math.random() * 0.88;
-    const gy = 0.28 + Math.random() * 0.66;
-    // Keep out of pond interior
-    const pd = Math.hypot((gx - pond.x) / (pond.rx * 1.12), (gy - pond.y) / (pond.ry * 1.12));
+  for (let i = 0; i < 62; i++) {
+    const gx = 0.175 + Math.random() * 0.64;
+    const gy = 0.28 + Math.random() * 0.62;
+    const pd = Math.hypot((gx - pond.x) / (pond.rx * 1.14), (gy - pond.y) / (pond.ry * 1.14));
     if (pd < 1) continue;
     grass.push({
       id: uid('g'),
@@ -287,14 +287,14 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
     });
   }
 
-  // First two sheep: Vitalii & Diana! Plus a little friend Clover
+  // First two sheep: Vitalii & Diana! Plus a little friend Biscuit
   const vitalii = createSheep({
     name: 'Vitalii',
     color: 'brown',
     gender: 'ram',
     personality: 'playful',
     ageYears: 1.5,
-    x: 0.22,
+    x: 0.26,
     y: 0.68,
     wool: 92,
   });
@@ -306,12 +306,11 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
     gender: 'ewe',
     personality: 'social',
     ageYears: 1.4,
-    x: 0.28,
+    x: 0.33,
     y: 0.69,
     wool: 95,
   });
   diana.dir = -1;
-  // Seed warm initial bond between Vitalii & Diana so they pair up naturally soon!
   vitalii.pairTimeAccum[diana.id] = 35;
   diana.pairTimeAccum[vitalii.id] = 35;
 
@@ -320,9 +319,9 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
     color: 'cream',
     gender: 'ewe',
     personality: 'curious',
-    ageYears: 0.5, // Cute wobbly lamb!
-    x: 0.48,
-    y: 0.75,
+    ageYears: 0.5,
+    x: 0.49,
+    y: 0.74,
     wool: 60,
   });
 
@@ -330,10 +329,10 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
   const piles: MessPile[] = [];
   if (season === 'autumn' || season === 'winter') {
     const kind = season === 'autumn' ? 'leaves' : 'snow';
-    for (let i = 0; i < 7; i++) {
-      const px = 0.09 + Math.random() * 0.82;
-      const py = 0.35 + Math.random() * 0.55;
-      const pd = Math.hypot((px - pond.x) / (pond.rx * 1.15), (py - pond.y) / (pond.ry * 1.15));
+    for (let i = 0; i < 6; i++) {
+      const px = 0.19 + Math.random() * 0.61;
+      const py = 0.36 + Math.random() * 0.5;
+      const pd = Math.hypot((px - pond.x) / (pond.rx * 1.18), (py - pond.y) / (pond.ry * 1.18));
       if (pd < 1) continue;
       piles.push({
         id: uid('pile'),
@@ -348,7 +347,7 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
   }
 
   return {
-    version: 1,
+    version: 2,
     paused: false,
     lastSavedAt: Date.now(),
     coins: 65,
@@ -529,8 +528,8 @@ export function tickFarmSimulation(
 
     const spawnProb = (weather === 'snow' && season === 'winter' ? 0.045 : 0.014) * dt;
     if (Math.random() < spawnProb) {
-      const px = 0.08 + Math.random() * 0.84;
-      const py = 0.32 + Math.random() * 0.58;
+      const px = 0.18 + Math.random() * 0.63;
+      const py = 0.32 + Math.random() * 0.56;
       if (
         !isInsidePond(px, py, state.pond, 1.15) &&
         !state.piles.some((q) => Math.hypot((q.x - px) * 2, q.y - py) < 0.09)
@@ -766,8 +765,8 @@ export function tickFarmSimulation(
           !crossesClosedFence(sh.x, sh.y, nx, ny, state.fences) &&
           !isInsidePond(nx, ny, state.pond, 0.96)
         ) {
-          sh.x = Math.min(0.95, Math.max(0.05, nx));
-          sh.y = Math.min(0.95, Math.max(0.24, ny));
+          sh.x = Math.min(0.83, Math.max(0.16, nx));
+          sh.y = Math.min(0.92, Math.max(0.25, ny));
           if (Math.abs(dx) > 0.001) sh.dir = dx > 0 ? 1 : -1;
         } else {
           // Blocked by fence or pond edge -> stop and pick a new valid spot next tick
@@ -971,8 +970,8 @@ export function tickFarmSimulation(
           targetY = obj.y + 0.03;
         }
 
-        targetX = Math.min(0.93, Math.max(0.07, targetX));
-        targetY = Math.min(0.93, Math.max(0.28, targetY));
+        targetX = Math.min(0.82, Math.max(0.17, targetX));
+        targetY = Math.min(0.91, Math.max(0.28, targetY));
 
         if (
           !crossesClosedFence(sh.x, sh.y, targetX, targetY, state.fences) &&

@@ -3,9 +3,11 @@ import { farmSound } from '../audio/soundEngine';
 import { nativeBridge } from '../bridge/nativeBridge';
 import { SHOP_ITEMS } from '../data/catalog';
 import {
+  drawContinuousGardenPaths,
   drawFenceSegment,
   drawGrassTuft,
   drawHayFeeder,
+  drawStorybookPond,
   drawToolCursor,
   drawWaterTrough,
   getDecorSprite,
@@ -385,17 +387,28 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
 
       syncMacHitboxes(W, H, nowMs);
 
-      // Static wallpaper role skips redraw if nothing changed
+      // In split native macOS mode:
+      // - 'wallpaper' (below Finder desktop icons!) renders ground, pond, paths, grass, piles, fences, trees & houses
+      //   so NO tree, fence, pond, or cottage EVER covers or obscures ANY desktop icon or label!
+      // - 'overlay' (above Finder desktop icons) renders ONLY roaming sheep (when sheepAboveIcons=true), tool cursor & particles!
+      // - 'full' (simulator/web preview) renders everything on one canvas.
+      const drawTerrainAndWorld = renderRole === 'full' || renderRole === 'wallpaper';
+      const drawSheepAndFx =
+        renderRole === 'full' ||
+        (renderRole === 'overlay' && st.settings.sheepAboveIcons) ||
+        (renderRole === 'wallpaper' && !st.settings.sheepAboveIcons);
+
+      // Slow-cadence throttle for background wallpaper layer when sheep are on the overlay
       if (renderRole === 'wallpaper' && st.settings.sheepAboveIcons) {
-        const wpKey = `${W}x${H}_${checkSeason}_${Math.round(getNightFactor(st) * 20)}_${st.paths.length}`;
-        if (wpKey === lastWallpaperKey) {
-          scheduleNextFrame(1000);
+        const worldSig = `${W}x${H}_${checkSeason}_${Math.round(getNightFactor(st) * 20)}_${st.paths.length}_${st.objects.length}_${st.fences.map((f) => f.gateOpen).join('')}_${st.piles.length}_${Math.floor(nowMs / 3000)}`;
+        if (worldSig === lastWallpaperKey) {
+          scheduleNextFrame(850);
           return;
         }
-        lastWallpaperKey = wpKey;
+        lastWallpaperKey = worldSig;
       }
 
-      const maxDpr = renderRole === 'wallpaper' ? 1.25 : 2;
+      const maxDpr = renderRole === 'wallpaper' ? 1.5 : 2;
       const dpr = Math.min(maxDpr, window.devicePixelRatio || 1);
       if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
         canvas.width = Math.round(W * dpr);
@@ -412,15 +425,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       const isNight = nightFactor > 0.55;
       const unitScale = Math.max(0.65, W / 1440);
 
-      // ── 1. Ground & Meadow Background (drawn in 'full' and 'wallpaper' modes) ──
-      const drawGround = renderRole === 'full' || renderRole === 'wallpaper';
-      const drawEntities =
-        renderRole === 'full' ||
-        (renderRole === 'overlay' && st.settings.sheepAboveIcons) ||
-        (renderRole === 'wallpaper' && !st.settings.sheepAboveIcons);
-
-      if (drawGround) {
-        const groundImg = getGroundSprite(season, false);
+      // ── 1. Clean Watercolor Ground, Organic Pond & Continuous Sandy Paths ──
+      if (drawTerrainAndWorld) {
+        const groundImg = getGroundSprite(season, isNight);
         if (isReady(groundImg)) {
           const k = Math.max(W / groundImg.naturalWidth, H / groundImg.naturalHeight);
           const dw = groundImg.naturalWidth * k;
@@ -438,120 +445,51 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           ctx.fillRect(0, 0, W, H);
         }
 
-        // Smooth dusk/night ground overlay
+        // Rich atmospheric twilight tint (never muddy grey — keeps icons & sheep crisp!)
         if (nightFactor > 0.02) {
-          const nightGround = getSprite('farm_night_empty.webp');
-          if (season === 'summer' && isReady(nightGround)) {
-            ctx.save();
-            ctx.globalAlpha = nightFactor;
-            const k = Math.max(W / nightGround.naturalWidth, H / nightGround.naturalHeight);
-            const dw = nightGround.naturalWidth * k;
-            const dh = nightGround.naturalHeight * k;
-            ctx.drawImage(nightGround, (W - dw) / 2, (H - dh) / 2, dw, dh);
-            ctx.restore();
-          } else {
-            ctx.fillStyle = `rgba(34, 41, 74, ${(nightFactor * 0.64).toFixed(3)})`;
-            ctx.fillRect(0, 0, W, H);
-          }
+          ctx.fillStyle = `rgba(32, 42, 78, ${(nightFactor * 0.48).toFixed(3)})`;
+          ctx.fillRect(0, 0, W, H);
+
+          // Soft ambient lantern/pasture warmth around the sheep pen at night
+          const penGlow = ctx.createRadialGradient(
+            W * 0.32,
+            H * 0.68,
+            10,
+            W * 0.32,
+            H * 0.68,
+            W * 0.22
+          );
+          penGlow.addColorStop(0, `rgba(255, 222, 148, ${(nightFactor * 0.16).toFixed(3)})`);
+          penGlow.addColorStop(1, 'rgba(255, 222, 148, 0)');
+          ctx.fillStyle = penGlow;
+          ctx.fillRect(0, 0, W, H);
         }
+
+        // Smooth continuous sandy garden paths (no separated stepping-stone circles!)
+        drawContinuousGardenPaths(ctx, st.paths, W, H, season, unitScale, isNight);
+
+        // Organic hand-drawn storybook lagoon pond (single pond, crisp colors!)
+        drawStorybookPond(
+          ctx,
+          st.pond.x * W,
+          st.pond.y * H,
+          st.pond.rx * W,
+          st.pond.ry * H,
+          season,
+          unitScale,
+          isNight
+        );
       }
 
-      // ── 2. Garden Paths & Pond (drawn with ground or subtly on overlay) ──
-      if (drawGround || renderRole === 'overlay') {
-        const pathAlpha = renderRole === 'overlay' ? 0.92 : 1;
-        if (st.paths.length > 0) {
-          ctx.save();
-          ctx.globalAlpha = pathAlpha;
-          if (isNight) ctx.filter = 'brightness(0.58) saturate(0.75)';
-          // Path soft border
-          ctx.fillStyle = 'rgba(130, 112, 78, 0.38)';
-          for (const pt of st.paths) {
-            ctx.beginPath();
-            ctx.ellipse(pt.x * W, pt.y * H, pt.r * W * 1.18, pt.r * W * 0.75, 0, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          // Warm sandy pebble interior
-          ctx.fillStyle = season === 'winter' ? '#DCE3E6' : '#E7DCC0';
-          for (const pt of st.paths) {
-            ctx.beginPath();
-            ctx.ellipse(pt.x * W, pt.y * H, pt.r * W, pt.r * W * 0.62, 0, 0, Math.PI * 2);
-            ctx.fill();
-          }
-          ctx.restore();
-        }
-
-        // Pond (if ground is custom seasonal ground or overlay needs lily pads/ice)
-        if (season !== 'summer' || renderRole === 'wallpaper' || renderRole === 'full') {
-          if (season !== 'summer') {
-            ctx.save();
-            const px = st.pond.x * W;
-            const py = st.pond.y * H;
-            const prx = st.pond.rx * W;
-            const pry = st.pond.ry * H;
-            if (isNight) ctx.filter = 'brightness(0.55) saturate(0.75)';
-
-            // Sandy shore rim
-            ctx.fillStyle = season === 'winter' ? '#CFD9E0' : '#D5C9A8';
-            ctx.beginPath();
-            ctx.ellipse(px, py, prx * 1.04, pry * 1.05, 0, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Water / winter ice surface
-            ctx.fillStyle = season === 'winter' ? '#C5D8E4' : '#9EC1CE';
-            ctx.strokeStyle = '#3A2F2A';
-            ctx.lineWidth = 1.8 * unitScale;
-            ctx.beginPath();
-            ctx.ellipse(px, py, prx, pry, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.stroke();
-
-            // Lily pads in spring/autumn, ice sheen lines in winter
-            if (season === 'winter') {
-              ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-              ctx.lineWidth = 2 * unitScale;
-              ctx.beginPath();
-              ctx.moveTo(px - prx * 0.4, py - pry * 0.15);
-              ctx.lineTo(px + prx * 0.15, py - pry * 0.35);
-              ctx.moveTo(px - prx * 0.1, py + pry * 0.25);
-              ctx.lineTo(px + prx * 0.45, py + pry * 0.05);
-              ctx.stroke();
-            } else {
-              for (const [lx, ly] of [
-                [-0.45, -0.15],
-                [0.12, 0.08],
-                [0.24, 0.22],
-                [-0.08, 0.35],
-              ]) {
-                ctx.fillStyle = '#8DB07E';
-                ctx.strokeStyle = '#3A2F2A';
-                ctx.lineWidth = 1.3 * unitScale;
-                ctx.beginPath();
-                ctx.ellipse(
-                  px + lx * prx,
-                  py + ly * pry,
-                  8 * unitScale,
-                  4.2 * unitScale,
-                  0,
-                  0,
-                  Math.PI * 2
-                );
-                ctx.fill();
-                ctx.stroke();
-              }
-            }
-            ctx.restore();
-          }
-        }
-      }
-
-      if (!drawEntities) {
+      if (!drawTerrainAndWorld && !drawSheepAndFx) {
         scheduleNextFrame(1000);
         return;
       }
 
-      // ── 3. Y-Sorted 2.5D Render List (Grass, Piles, Fences, Buildings, Sheep) ──
+      // ── 3. Y-Sorted 2.5D Render List ──
       const drawables: Array<{ y: number; draw: () => void }> = [];
 
+      if (drawTerrainAndWorld) {
       // Grass tufts
       const swayBase = st.paused ? 0 : nowMs / 950;
       for (const g of st.grass) {
@@ -586,7 +524,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             const pw = 92 * unitScale * (0.45 + 0.55 * Math.max(0.1, p.amount));
             const ph = (pw * img.naturalHeight) / img.naturalWidth;
             ctx.save();
-            if (isNight) ctx.filter = 'brightness(0.58) saturate(0.75)';
+            if (isNight) ctx.filter = 'brightness(0.80) saturate(0.88)';
             ctx.globalAlpha = Math.max(0.3, p.amount);
             ctx.drawImage(img, p.x * W - pw / 2, py - ph * 0.78, pw, ph);
             ctx.restore();
@@ -669,9 +607,8 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             const dh = (dw * img.naturalHeight) / img.naturalWidth;
 
             ctx.save();
-            // Warm nighttime lantern / window radial halo
             if (isNight && cat.glowsAtNight) {
-              const haloR = obj.itemId === 'lantern' ? dw * 1.9 : dw * 0.85;
+              const haloR = obj.itemId === 'lantern' ? dw * 2.2 : dw * 0.95;
               const grad = ctx.createRadialGradient(
                 ox,
                 oy - dh * 0.45,
@@ -680,14 +617,14 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 oy - dh * 0.45,
                 haloR
               );
-              grad.addColorStop(0, 'rgba(255, 218, 130, 0.42)');
-              grad.addColorStop(1, 'rgba(255, 218, 130, 0)');
+              grad.addColorStop(0, 'rgba(255, 222, 138, 0.48)');
+              grad.addColorStop(1, 'rgba(255, 222, 138, 0)');
               ctx.fillStyle = grad;
               ctx.beginPath();
               ctx.arc(ox, oy - dh * 0.45, haloR, 0, Math.PI * 2);
               ctx.fill();
             } else if (isNight && !cat.glowsAtNight) {
-              ctx.filter = 'brightness(0.55) saturate(0.75)';
+              ctx.filter = 'brightness(0.80) saturate(0.88)';
             }
 
             ctx.translate(ox, oy);
@@ -697,8 +634,10 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           },
         });
       }
+      } // end if (drawTerrainAndWorld)
 
-      // Sheep Entities
+      // Sheep Entities (high contrast even at night so they never merge into background!)
+      if (drawSheepAndFx) {
       for (const sh of st.sheep) {
         const sy = sh.y * H;
         drawables.push({
@@ -761,9 +700,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               ctx.restore();
             }
 
-            // Sheep sprite
+            // Sheep sprite (crisp nighttime visibility — never dull grey!)
             ctx.save();
-            if (isNight) ctx.filter = 'brightness(0.58) saturate(0.75)';
+            if (isNight) ctx.filter = 'brightness(0.88) saturate(0.94)';
             ctx.translate(sx, sy - hopOffset);
             if (sh.dir < 0) ctx.scale(-1, 1);
             ctx.drawImage(img, -baseW * 0.48, -baseH * 0.9, baseW, baseH);
@@ -832,12 +771,18 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           },
         });
       }
+      } // end if (drawSheepAndFx)
 
       drawables.sort((a, b) => a.y - b.y);
       for (const item of drawables) {
         item.draw();
       }
 
+      const drawForegroundFx =
+        drawSheepAndFx ||
+        (renderRole === 'overlay' && (buildAction.kind !== 'none' || activeTool !== 'hand'));
+
+      if (drawForegroundFx) {
       // ── 4. Spirit Clouds (gentle old age farewell) ──
       if (spiritsRef.current.length > 0) {
         const spiritImg = getSprite('sheep_spirit.webp');
@@ -1128,6 +1073,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           nowMs
         );
       }
+      } // end if (drawForegroundFx)
 
       scheduleNextFrame(targetIntervalMs);
     };

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { TranslationDict } from '../i18n/translations';
 import {
   FarmSettings,
@@ -41,6 +41,31 @@ export const MenuBarPopover: React.FC<MenuBarPopoverProps> = ({
 }) => {
   const [open, setOpen] = useState(false);
   const [clockText, setClockText] = useState('');
+  const popRef = useRef<HTMLDivElement | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutside = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (
+        target &&
+        !popRef.current?.contains(target) &&
+        !btnRef.current?.contains(target)
+      ) {
+        setOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onOutside, true);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onOutside, true);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
   useEffect(() => {
     const tick = () => {
@@ -114,6 +139,7 @@ export const MenuBarPopover: React.FC<MenuBarPopoverProps> = ({
 
           {/* WoollyDesk Cloud-and-Sun Menu Bar Icon (1:1 SVG from home.html!) */}
           <button
+            ref={btnRef}
             type="button"
             className={`wd-menubar-cloud-btn ${open ? 'active' : ''}`}
             onClick={() => setOpen((v) => !v)}
@@ -163,6 +189,7 @@ export const MenuBarPopover: React.FC<MenuBarPopoverProps> = ({
       {/* Cloud Menu Dropdown */}
       {open && (
         <div
+          ref={popRef}
           className="wd-cloud-popover"
           onMouseEnter={() => onUiHover(true)}
           onMouseLeave={() => onUiHover(false)}

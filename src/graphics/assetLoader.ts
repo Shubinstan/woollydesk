@@ -29,10 +29,7 @@ export function isReady(img: HTMLImageElement | null | undefined): img is HTMLIm
   return !!img && img.complete && img.naturalWidth > 0;
 }
 
-export function getGroundSprite(season: Season, isNight: boolean): HTMLImageElement {
-  if (season === 'summer') {
-    return getSprite(isNight ? 'farm_night_empty.webp' : 'farm_day_empty.webp');
-  }
+export function getGroundSprite(season: Season, _isNight: boolean): HTMLImageElement {
   return getSprite(`ground_${season}.webp`);
 }
 
@@ -121,8 +118,6 @@ export function preloadCoreSprites() {
   }
   getSprite('sheep_sheared_idle.webp');
   getSprite('sheep_spirit.webp');
-  getSprite('farm_day_empty.webp');
-  getSprite('farm_night_empty.webp');
   for (const s of ['spring', 'summer', 'autumn', 'winter'] as Season[]) {
     getSprite(`ground_${s}.webp`);
   }
@@ -145,7 +140,7 @@ export function drawWaterTrough(
 ) {
   ctx.save();
   ctx.translate(cx, cy);
-  if (isNight) ctx.filter = 'brightness(0.6) saturate(0.75)';
+  if (isNight) ctx.filter = 'brightness(0.80) saturate(0.88)';
   const w = 66 * scale;
   const h = 32 * scale;
 
@@ -224,7 +219,7 @@ export function drawHayFeeder(
 ) {
   ctx.save();
   ctx.translate(cx, cy);
-  if (isNight) ctx.filter = 'brightness(0.6) saturate(0.75)';
+  if (isNight) ctx.filter = 'brightness(0.80) saturate(0.88)';
   const w = 64 * scale;
   const h = 44 * scale;
 
@@ -295,7 +290,7 @@ export function drawFenceSegment(
   isNight: boolean
 ) {
   ctx.save();
-  if (isNight) ctx.filter = 'brightness(0.58) saturate(0.75)';
+  if (isNight) ctx.filter = 'brightness(0.80) saturate(0.90)';
   const dx = x2 - x1;
   const dy = y2 - y1;
   const len = Math.hypot(dx, dy);
@@ -406,6 +401,209 @@ export function drawFenceSegment(
       ctx.stroke();
     }
   }
+
+  ctx.restore();
+}
+
+export function drawStorybookPond(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  season: Season,
+  scale: number,
+  isNight: boolean
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Organic kidney/lagoon contour matching shot_1.webp & shot_4.webp!
+  const traceLagoon = (s: number) => {
+    const a = rx * s;
+    const b = ry * s;
+    ctx.beginPath();
+    ctx.moveTo(-a * 0.96, -b * 0.08);
+    ctx.bezierCurveTo(-a * 0.98, -b * 0.88, -a * 0.22, -b * 1.04, a * 0.34, -b * 0.92);
+    ctx.bezierCurveTo(a * 0.88, -b * 0.82, a * 1.04, -b * 0.25, a * 0.94, b * 0.32);
+    ctx.bezierCurveTo(a * 0.82, b * 0.92, a * 0.18, b * 1.06, -a * 0.28, b * 0.84);
+    ctx.bezierCurveTo(-a * 0.68, b * 0.64, -a * 0.94, b * 0.45, -a * 0.96, -b * 0.08);
+    ctx.closePath();
+  };
+
+  // Soft sandy watercolor bank
+  traceLagoon(1.045);
+  ctx.fillStyle = isNight
+    ? 'rgba(118, 118, 134, 0.55)'
+    : season === 'winter'
+    ? '#D7E0E6'
+    : '#DDD1B0';
+  ctx.fill();
+
+  // Water / winter frost gradient
+  traceLagoon(1.0);
+  const grad = ctx.createRadialGradient(-rx * 0.15, -ry * 0.15, rx * 0.1, 0, 0, rx * 1.05);
+  if (isNight) {
+    grad.addColorStop(0, '#466196');
+    grad.addColorStop(1, '#324878');
+  } else if (season === 'winter') {
+    grad.addColorStop(0, '#CBE2F2');
+    grad.addColorStop(1, '#ABC9E0');
+  } else {
+    grad.addColorStop(0, '#B5D6E3');
+    grad.addColorStop(1, '#94BCCF');
+  }
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  ctx.strokeStyle = isNight ? 'rgba(36, 32, 46, 0.75)' : 'rgba(58, 47, 42, 0.78)';
+  ctx.lineWidth = Math.max(1.3, 1.65 * scale);
+  ctx.stroke();
+
+  // Subtle water ripples / winter frost sheen
+  ctx.strokeStyle = isNight
+    ? 'rgba(210, 225, 250, 0.16)'
+    : 'rgba(255, 255, 255, 0.42)';
+  ctx.lineWidth = 1.4 * scale;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-rx * 0.32, -ry * 0.18);
+  ctx.quadraticCurveTo(-rx * 0.08, -ry * 0.23, rx * 0.16, -ry * 0.16);
+  ctx.moveTo(-rx * 0.1, ry * 0.24);
+  ctx.quadraticCurveTo(rx * 0.15, ry * 0.29, rx * 0.38, ry * 0.22);
+  ctx.stroke();
+
+  // Cute cattail reeds on the upper bank (like shot_1.webp!)
+  for (const [angX, angY] of [
+    [-0.52, -0.82],
+    [-0.47, -0.85],
+    [0.36, -0.88],
+    [0.41, -0.85],
+  ]) {
+    const bx = rx * angX;
+    const by = ry * angY;
+    ctx.strokeStyle = isNight ? '#44524A' : '#5E7550';
+    ctx.lineWidth = 1.4 * scale;
+    ctx.beginPath();
+    ctx.moveTo(bx, by + 3 * scale);
+    ctx.lineTo(bx, by - 13 * scale);
+    ctx.stroke();
+    ctx.fillStyle = isNight ? '#4D3F3B' : '#6D4C3D';
+    ctx.beginPath();
+    ctx.ellipse(bx, by - 8 * scale, 1.8 * scale, 4 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Lily pads in spring/summer/autumn
+  if (season !== 'winter') {
+    for (const [lx, ly, rScale] of [
+      [-0.46, -0.1, 1],
+      [0.14, 0.1, 0.92],
+      [0.26, 0.26, 0.85],
+      [-0.12, 0.42, 0.88],
+    ]) {
+      ctx.fillStyle = isNight ? '#57735B' : '#8EB27E';
+      ctx.strokeStyle = isNight ? '#2B2836' : '#3A2F2A';
+      ctx.lineWidth = 1.25 * scale;
+      ctx.beginPath();
+      ctx.ellipse(
+        rx * lx,
+        ry * ly,
+        8.5 * scale * rScale,
+        4.3 * scale * rScale,
+        0,
+        0.15,
+        Math.PI * 1.92
+      );
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
+  ctx.restore();
+}
+
+export function drawContinuousGardenPaths(
+  ctx: CanvasRenderingContext2D,
+  paths: Array<{ x: number; y: number; r: number }>,
+  W: number,
+  H: number,
+  season: Season,
+  scale: number,
+  isNight: boolean
+) {
+  if (paths.length === 0) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Group path points into continuous strokes (split if gap > 0.085)
+  const strokes: Array<Array<{ x: number; y: number }>> = [];
+  let current: Array<{ x: number; y: number }> = [];
+  for (const pt of paths) {
+    if (current.length > 0) {
+      const prev = current[current.length - 1];
+      if (Math.hypot(pt.x - prev.x, pt.y - prev.y) > 0.085) {
+        strokes.push(current);
+        current = [];
+      }
+    }
+    current.push({ x: pt.x * W, y: pt.y * H });
+  }
+  if (current.length > 0) strokes.push(current);
+
+  const traceStroke = (pts: Array<{ x: number; y: number }>) => {
+    ctx.beginPath();
+    if (pts.length === 1) {
+      ctx.moveTo(pts[0].x, pts[0].y);
+      ctx.lineTo(pts[0].x + 0.5, pts[0].y);
+      return;
+    }
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      const midX = (pts[i].x + pts[i + 1].x) / 2;
+      const midY = (pts[i].y + pts[i + 1].y) / 2;
+      ctx.quadraticCurveTo(pts[i].x, pts[i].y, midX, midY);
+    }
+    const last = pts[pts.length - 1];
+    ctx.lineTo(last.x, last.y);
+  };
+
+  const baseW = 28 * scale;
+
+  // Soft outer earth border
+  ctx.strokeStyle = isNight
+    ? 'rgba(72, 74, 96, 0.55)'
+    : season === 'winter'
+    ? 'rgba(176, 188, 198, 0.65)'
+    : 'rgba(164, 146, 108, 0.45)';
+  ctx.lineWidth = baseW + 5 * scale;
+  for (const s of strokes) {
+    traceStroke(s);
+    ctx.stroke();
+  }
+
+  // Warm continuous sandy path fill
+  ctx.strokeStyle = isNight
+    ? '#6E738E'
+    : season === 'winter'
+    ? '#E2E9EE'
+    : '#EAE0C6';
+  ctx.lineWidth = baseW;
+  for (const s of strokes) {
+    traceStroke(s);
+    ctx.stroke();
+  }
+
+  // Tiny subtle pebbles inside path
+  ctx.fillStyle = isNight ? 'rgba(45, 46, 64, 0.45)' : 'rgba(145, 126, 92, 0.35)';
+  paths.forEach((pt, idx) => {
+    const px = pt.x * W + ((idx % 3) - 1) * 5 * scale;
+    const py = pt.y * H + (((idx * 7) % 3) - 1) * 3 * scale;
+    ctx.beginPath();
+    ctx.arc(px, py, 1.5 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  });
 
   ctx.restore();
 }

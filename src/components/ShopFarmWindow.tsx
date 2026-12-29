@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { SHEEP_SHOP_PRICES, SHOP_ITEMS, SWEATER_CATALOG } from '../data/catalog';
 import { TranslationDict } from '../i18n/translations';
 import {
@@ -51,11 +51,34 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
   onUiHover,
 }) => {
   const [pos, setPos] = useState({ x: 90, y: 64 });
+  const winRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ dragging: boolean; ox: number; oy: number }>({
     dragging: false,
     ox: 0,
     oy: 0,
   });
+
+  // Close window when clicking anywhere outside of it!
+  useEffect(() => {
+    if (standalone) return;
+    const handleOutside = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!winRef.current || !target) return;
+      if (
+        !winRef.current.contains(target) &&
+        !target.closest('.wd-drawer-pills, .wd-cloud-popover')
+      ) {
+        onClose();
+      }
+    };
+    const timer = window.setTimeout(() => {
+      document.addEventListener('pointerdown', handleOutside, true);
+    }, 30);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('pointerdown', handleOutside, true);
+    };
+  }, [onClose, standalone]);
 
   const maxWool = getMaxWoolStorage(state.objects);
   const maxHay = getMaxHayStorage(state.objects);
@@ -138,6 +161,7 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
 
   return (
     <div
+      ref={winRef}
       className={`wd-floating-win ${standalone ? 'standalone' : ''}`}
       style={
         standalone
