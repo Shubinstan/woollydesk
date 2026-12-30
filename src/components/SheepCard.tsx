@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TranslationDict } from '../i18n/translations';
+import { isImmortalSheep } from '../simulation/farmEngine';
 import { SheepAccessory, SheepEntity, SweaterColor } from '../types/farm';
 
 interface SheepCardProps {
@@ -64,8 +65,12 @@ export const SheepCard: React.FC<SheepCardProps> = ({
   }, [onClose]);
 
   const isLamb = sheep.ageYears < 1.0;
+  const immortal = isImmortalSheep(sheep);
+  const hasBandage = (sheep.bandageTimer ?? 0) > 0;
   const moodText =
-    sheep.health < 55
+    sheep.activity === 'swim'
+      ? '🛁 ' + t.happy
+      : sheep.health < 55
       ? t.weak
       : sheep.food < 25
       ? t.hungry
@@ -131,8 +136,9 @@ export const SheepCard: React.FC<SheepCardProps> = ({
       <div className="wd-sc-sub">
         {colorLabel} {genderLabel} · {stageLabel} · {formatSheepAge(sheep.ageYears, t)} ·{' '}
         {personalityLabel}
+        {immortal ? ` · ${t.eternalBadge}` : ''}
       </div>
-      {(sheep.motherName || partner || sheep.accessory) && (
+      {(sheep.motherName || partner || sheep.accessory || hasBandage) && (
         <div className="wd-sc-sub">
           {sheep.motherName ? `${t.mother}: ${sheep.motherName}` : ''}
           {sheep.motherName && partner ? ' · ' : ''}
@@ -143,6 +149,8 @@ export const SheepCard: React.FC<SheepCardProps> = ({
             : ''}
           {(sheep.motherName || partner) && sheep.accessory ? ' · ' : ''}
           {sheep.accessory ? `🎀 ${t.accessories[sheep.accessory]}` : ''}
+          {(sheep.motherName || partner || sheep.accessory) && hasBandage ? ' · ' : ''}
+          {hasBandage ? t.bandageBadge : ''}
         </div>
       )}
 

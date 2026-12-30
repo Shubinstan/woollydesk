@@ -668,17 +668,22 @@ export function drawVetClinic(
   scale: number,
   season: Season,
   isNight: boolean,
-  nowMs: number
+  nowMs: number,
+  patientName?: string | null
 ) {
   ctx.save();
   ctx.translate(cx, cy);
   const w = 114 * scale;
   const h = 86 * scale;
+  const activeCare = Boolean(patientName);
 
-  // Cozy golden lantern & window glow at night
-  if (isNight) {
+  // Cozy golden lantern & window glow at night or during active vet checkup!
+  if (isNight || activeCare) {
     const grad = ctx.createRadialGradient(0, -h * 0.36, 4, 0, -h * 0.36, w * 1.15);
-    grad.addColorStop(0, 'rgba(255, 224, 142, 0.48)');
+    grad.addColorStop(
+      0,
+      activeCare ? 'rgba(255, 220, 128, 0.56)' : 'rgba(255, 224, 142, 0.48)'
+    );
     grad.addColorStop(1, 'rgba(255, 224, 142, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
@@ -789,7 +794,9 @@ export function drawVetClinic(
   ctx.lineTo(brX + 16 * scale, brY);
   ctx.stroke();
 
-  const swing = Math.sin(nowMs / 1200) * 0.08;
+  const swing = activeCare
+    ? Math.sin(nowMs / 240) * 0.22
+    : Math.sin(nowMs / 1200) * 0.08;
   ctx.save();
   ctx.translate(brX + 10 * scale, brY);
   ctx.rotate(swing);
@@ -860,6 +867,765 @@ export function drawVetClinic(
       ctx.fill();
     }
   }
+
+  // Active Vet Checkup Indicator Pill + Floating Heart-Cross Pulse!
+  if (activeCare && patientName) {
+    const bob = Math.sin(nowMs / 220) * 2.5 * scale;
+    const py = -h * 1.14 + bob;
+    ctx.font = `800 ${Math.round(11.5 * scale)}px Nunito, sans-serif`;
+    const label = `✚ ${patientName}…`;
+    const tw = ctx.measureText(label).width;
+    const pw = tw + 18 * scale;
+    const ph = 20 * scale;
+    ctx.fillStyle = '#FFF7EA';
+    ctx.strokeStyle = '#C84F5A';
+    ctx.lineWidth = 1.8 * scale;
+    ctx.beginPath();
+    ctx.roundRect(-pw / 2, py - ph / 2, pw, ph, 999);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#A33440';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, 0, py + 0.5 * scale);
+  }
+
+  ctx.restore();
+}
+
+function getSheepWoolHex(color: SheepColor): string {
+  switch (color) {
+    case 'brown':
+      return '#8B654B';
+    case 'black':
+      return '#3F3A3C';
+    case 'grey':
+      return '#A8A6A4';
+    case 'cream':
+      return '#F5EAD0';
+    default:
+      return '#FCF9F2';
+  }
+}
+
+function drawPeekingSleepingSheepHead(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  color: SheepColor,
+  nowMs: number
+) {
+  const breath = Math.sin(nowMs / 650) * 0.8 * scale;
+  ctx.save();
+  ctx.translate(x, y + breath);
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.1, 1.4 * scale);
+
+  // Fluffy wool ruff peeking out
+  ctx.fillStyle = getSheepWoolHex(color);
+  ctx.beginPath();
+  ctx.ellipse(0, 2 * scale, 12 * scale, 8 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Dark cozy sheep face
+  ctx.fillStyle = '#3D3532';
+  ctx.beginPath();
+  ctx.ellipse(0, -1 * scale, 6.8 * scale, 5.8 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Cute drooping ears
+  ctx.beginPath();
+  ctx.ellipse(-7.5 * scale, -1.5 * scale, 3 * scale, 1.8 * scale, -0.35, 0, Math.PI * 2);
+  ctx.ellipse(7.5 * scale, -1.5 * scale, 3 * scale, 1.8 * scale, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Fluffy wool tuft on top of head
+  ctx.fillStyle = getSheepWoolHex(color);
+  ctx.beginPath();
+  ctx.arc(-2 * scale, -6 * scale, 3.2 * scale, 0, Math.PI * 2);
+  ctx.arc(2 * scale, -6.2 * scale, 3.2 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Peaceful closed curved eyelids
+  ctx.strokeStyle = '#F7EFE4';
+  ctx.lineWidth = 1.15 * scale;
+  ctx.beginPath();
+  ctx.arc(-2.6 * scale, -0.8 * scale, 1.7 * scale, 0.15, Math.PI - 0.15);
+  ctx.moveTo(1 * scale, -0.8 * scale);
+  ctx.arc(2.6 * scale, -0.8 * scale, 1.7 * scale, 0.15, Math.PI - 0.15);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+export function drawCatHouseCozy(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  season: Season,
+  isNight: boolean,
+  nowMs: number,
+  occupiedByCat = false
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const w = 68 * scale;
+  const h = 58 * scale;
+
+  if (isNight || occupiedByCat) {
+    const grad = ctx.createRadialGradient(0, -h * 0.32, 2, 0, -h * 0.32, w * 0.95);
+    grad.addColorStop(0, 'rgba(255, 214, 138, 0.42)');
+    grad.addColorStop(1, 'rgba(255, 214, 138, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.32, w * 0.95, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = 'rgba(65, 72, 50, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 3 * scale, w * 0.54, 7.5 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.3, 1.65 * scale);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Warm cedar cabin walls
+  ctx.fillStyle = isNight ? '#B89B7D' : '#E5C6A0';
+  ctx.beginPath();
+  ctx.roundRect(-w * 0.38, -h * 0.58, w * 0.76, h * 0.58, 4 * scale);
+  ctx.fill();
+  ctx.stroke();
+
+  // Arched cozy cat doorway
+  ctx.fillStyle = occupiedByCat ? '#4A312C' : '#352623';
+  ctx.beginPath();
+  ctx.roundRect(-13 * scale, -27 * scale, 26 * scale, 26 * scale, [13 * scale, 13 * scale, 2 * scale, 2 * scale]);
+  ctx.fill();
+  ctx.stroke();
+
+  // Plush berry-velvet cat cushion inside doorway
+  ctx.fillStyle = '#D46B82';
+  ctx.beginPath();
+  ctx.ellipse(0, -4 * scale, 13.5 * scale, 4.8 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Unique Occupancy Animation: Melissa curled up inside on the berry cushion!
+  if (occupiedByCat) {
+    const breath = Math.sin(nowMs / 620) * 0.7 * scale;
+    const blink = (nowMs % 3800) / 3800 > 0.88;
+    ctx.save();
+    ctx.translate(0, -8 * scale + breath);
+    ctx.fillStyle = '#1E1B1E';
+    ctx.beginPath();
+    ctx.ellipse(0, -1 * scale, 9.5 * scale, 7.8 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Folded ears
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * 4 * scale, -7.5 * scale);
+      ctx.quadraticCurveTo(s * 10 * scale, -8 * scale, s * 9.5 * scale, -3.5 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Blinking golden eyes
+    for (const ex of [-3.4 * scale, 3.4 * scale]) {
+      if (blink) {
+        ctx.strokeStyle = '#E5E25B';
+        ctx.lineWidth = 1.3 * scale;
+        ctx.beginPath();
+        ctx.moveTo(ex - 2 * scale, -1 * scale);
+        ctx.lineTo(ex + 2 * scale, -1 * scale);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#E5E25B';
+        ctx.beginPath();
+        ctx.arc(ex, -1 * scale, 2.2 * scale, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0D0C0E';
+        ctx.beginPath();
+        ctx.arc(ex, -1 * scale, 1.1 * scale, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // Swaying black tail tip curled onto porch!
+    const tailWag = Math.sin(nowMs / 340) * 3 * scale;
+    ctx.strokeStyle = '#1E1B1E';
+    ctx.lineWidth = 4.2 * scale;
+    ctx.beginPath();
+    ctx.moveTo(8 * scale, 4 * scale);
+    ctx.quadraticCurveTo(16 * scale, 7 * scale, 14 * scale + tailWag, 9 * scale);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Steep Berry-Rose Storybook Roof
+  ctx.fillStyle = isNight ? '#8D515E' : '#BE6E7E';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.49, -h * 0.52);
+  ctx.quadraticCurveTo(-w * 0.2, -h * 0.86, 0, -h * 0.98);
+  ctx.quadraticCurveTo(w * 0.2, -h * 0.86, w * 0.49, -h * 0.52);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  if (season === 'winter') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.49, -h * 0.52);
+    ctx.quadraticCurveTo(0, -h * 0.58, w * 0.49, -h * 0.52);
+    ctx.quadraticCurveTo(0, -h * 0.46, -w * 0.49, -h * 0.52);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Cute Paw-Print Medallion on Gable
+  ctx.fillStyle = '#FFF5E4';
+  ctx.beginPath();
+  ctx.arc(0, -h * 0.7, 6.2 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#8C5E47';
+  ctx.beginPath();
+  ctx.arc(0, -h * 0.685, 2.1 * scale, 0, Math.PI * 2);
+  ctx.arc(-2.2 * scale, -h * 0.725, 1.1 * scale, 0, Math.PI * 2);
+  ctx.arc(0, -h * 0.738, 1.1 * scale, 0, Math.PI * 2);
+  ctx.arc(2.2 * scale, -h * 0.725, 1.1 * scale, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Swaying Dangling Feather Toy hanging from right eave!
+  const toySwing = Math.sin(nowMs / (occupiedByCat ? 210 : 900)) * (occupiedByCat ? 4.5 : 1.8) * scale;
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = 1.1 * scale;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.36, -h * 0.52);
+  ctx.lineTo(w * 0.36 + toySwing, -h * 0.28);
+  ctx.stroke();
+  ctx.fillStyle = '#75B4DC';
+  ctx.beginPath();
+  ctx.ellipse(w * 0.36 + toySwing, -h * 0.24, 3.2 * scale, 5.5 * scale, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (occupiedByCat) {
+    const floatY = ((nowMs / 1600) % 1) * 14 * scale;
+    ctx.fillStyle = '#D65B66';
+    ctx.font = `700 ${Math.round(11 * scale)}px Nunito, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('мур~ ♥', 0, -h * 1.04 - floatY);
+  }
+
+  ctx.restore();
+}
+
+export function drawCatTreeTower(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  _season: Season,
+  isNight: boolean,
+  nowMs: number,
+  occupiedByCat = false
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const w = 64 * scale;
+  const h = 76 * scale;
+
+  ctx.fillStyle = 'rgba(65, 72, 50, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 3 * scale, w * 0.48, 7 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.3, 1.6 * scale);
+  ctx.lineJoin = 'round';
+
+  // Plush round wooden base platform
+  ctx.fillStyle = isNight ? '#A88E72' : '#D9BC98';
+  ctx.beginPath();
+  ctx.ellipse(0, -3 * scale, w * 0.42, 7.5 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Left & Right Sisal Scratching Posts
+  ctx.fillStyle = isNight ? '#B8A07A' : '#E3CA9E';
+  ctx.beginPath();
+  ctx.roundRect(-14 * scale, -h * 0.56, 7.5 * scale, h * 0.53, 2.5 * scale);
+  ctx.roundRect(5 * scale, -h * 0.84, 7.5 * scale, h * 0.81, 2.5 * scale);
+  ctx.fill();
+  ctx.stroke();
+
+  // Rope texture lines on sisal posts
+  ctx.strokeStyle = 'rgba(92, 68, 44, 0.45)';
+  ctx.lineWidth = 1.1 * scale;
+  for (let ry = -10 * scale; ry > -h * 0.8; ry -= 6 * scale) {
+    if (ry > -h * 0.54) {
+      ctx.beginPath();
+      ctx.moveTo(-14 * scale, ry);
+      ctx.lineTo(-6.5 * scale, ry - 2 * scale);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(5 * scale, ry);
+    ctx.lineTo(12.5 * scale, ry - 2 * scale);
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.3, 1.6 * scale);
+
+  // Middle Sage-Velvet Crescent Hammock Perch
+  ctx.fillStyle = isNight ? '#6E8E76' : '#8EB394';
+  ctx.beginPath();
+  ctx.moveTo(-24 * scale, -h * 0.54);
+  ctx.quadraticCurveTo(-10 * scale, -h * 0.38, 4 * scale, -h * 0.54);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Top Royal Plush Lookout Nest
+  ctx.fillStyle = isNight ? '#DFD4C2' : '#FCF4E4';
+  ctx.beginPath();
+  ctx.roundRect(-8 * scale, -h * 0.92, 34 * scale, 11 * scale, 5.5 * scale);
+  ctx.fill();
+  ctx.stroke();
+
+  // Dangling Pink Yarn Ball (swings wildly when Melissa bats it!)
+  const yarnSwing = Math.sin(nowMs / (occupiedByCat ? 165 : 950)) * (occupiedByCat ? 7 : 1.8) * scale;
+  ctx.beginPath();
+  ctx.moveTo(21 * scale, -h * 0.81);
+  ctx.lineTo(21 * scale + yarnSwing, -h * 0.55);
+  ctx.stroke();
+  ctx.fillStyle = '#EB849B';
+  ctx.beginPath();
+  ctx.arc(21 * scale + yarnSwing, -h * 0.52, 4.4 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Unique Occupancy Animation: Melissa perched atop the tower batting the yarn ball!
+  if (occupiedByCat) {
+    ctx.save();
+    ctx.translate(9 * scale, -h * 0.92);
+    ctx.fillStyle = '#1E1B1E';
+    // Body lounging on top cushion
+    ctx.beginPath();
+    ctx.ellipse(-2 * scale, -4 * scale, 12 * scale, 7.5 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Head
+    ctx.beginPath();
+    ctx.ellipse(6 * scale, -9 * scale, 8.8 * scale, 7.6 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Folded ears
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(6 * scale + s * 4 * scale, -15.5 * scale);
+      ctx.quadraticCurveTo(6 * scale + s * 9.5 * scale, -16 * scale, 6 * scale + s * 9 * scale, -12 * scale);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Golden eyes tracking the yarn ball!
+    for (const ex of [3 * scale, 9 * scale]) {
+      ctx.fillStyle = '#E5E25B';
+      ctx.beginPath();
+      ctx.arc(ex, -9 * scale, 2.2 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0B0A0C';
+      ctx.beginPath();
+      ctx.arc(ex + 0.5 * scale, -8.5 * scale, 1.15 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Little black paw batting downward toward the swinging yarn!
+    const pawReach = Math.sin(nowMs / 165) * 3 * scale;
+    ctx.fillStyle = '#1E1B1E';
+    ctx.beginPath();
+    ctx.roundRect(9 * scale + pawReach * 0.5, -1 * scale, 4.2 * scale, 8 * scale, 2 * scale);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+export function drawSheepHouseStraw(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  season: Season,
+  isNight: boolean,
+  nowMs: number,
+  occupantColor: SheepColor | null = null
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const w = 98 * scale;
+  const h = 72 * scale;
+  const occupied = occupantColor !== null;
+
+  if (isNight || occupied) {
+    const grad = ctx.createRadialGradient(0, -h * 0.36, 4, 0, -h * 0.36, w * 1.05);
+    grad.addColorStop(0, 'rgba(255, 222, 138, 0.48)');
+    grad.addColorStop(1, 'rgba(255, 222, 138, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.36, w * 1.05, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = 'rgba(65, 72, 50, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 4 * scale, w * 0.54, 9 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.35, 1.75 * scale);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Cozy Timber Back & Side Walls
+  ctx.fillStyle = isNight ? '#8A6A4E' : '#B98E67';
+  ctx.beginPath();
+  ctx.roundRect(-w * 0.42, -h * 0.56, w * 0.84, h * 0.56, 4 * scale);
+  ctx.fill();
+  ctx.stroke();
+
+  // Wide Open Shelter Alcove
+  ctx.fillStyle = occupied ? '#4B3726' : '#3A2B1F';
+  ctx.beginPath();
+  ctx.roundRect(-w * 0.29, -h * 0.44, w * 0.58, h * 0.43, [12 * scale, 12 * scale, 2 * scale, 2 * scale]);
+  ctx.fill();
+  ctx.stroke();
+
+  // Fragrant Golden Straw Bedding Mound inside alcove
+  ctx.fillStyle = isNight ? '#C8A756' : '#EAC86E';
+  ctx.beginPath();
+  ctx.ellipse(0, -3 * scale, w * 0.28, 6 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Unique Occupancy Animation: Snuggled sleeping sheep peeking from the golden straw!
+  if (occupantColor) {
+    drawPeekingSleepingSheepHead(ctx, 0, -11 * scale, scale * 1.05, occupantColor, nowMs);
+  }
+
+  // Lush Scalloped Golden Thatch Roof
+  ctx.fillStyle = isNight ? '#B59656' : '#DFBE72';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.52, -h * 0.48);
+  ctx.quadraticCurveTo(-w * 0.24, -h * 0.88, 0, -h * 0.96);
+  ctx.quadraticCurveTo(w * 0.24, -h * 0.88, w * 0.52, -h * 0.48);
+  ctx.quadraticCurveTo(0, -h * 0.42, -w * 0.52, -h * 0.48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  if (season === 'winter') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.5, -h * 0.49);
+    ctx.quadraticCurveTo(0, -h * 0.56, w * 0.5, -h * 0.49);
+    ctx.quadraticCurveTo(0, -h * 0.43, -w * 0.5, -h * 0.49);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Little Hanging Brass Lantern under ridge
+  const lanternSwing = Math.sin(nowMs / 1050) * 1.2 * scale;
+  ctx.fillStyle = isNight || occupied ? '#FFE588' : '#F6CF6A';
+  ctx.beginPath();
+  ctx.arc(lanternSwing, -h * 0.52, 4.2 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (occupied) {
+    const zFloat = ((nowMs / 1500) % 1) * 14 * scale;
+    ctx.fillStyle = '#3A2F2A';
+    ctx.font = `800 ${Math.round(11.5 * scale)}px Nunito, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('z z', w * 0.16, -h * 0.98 - zFloat);
+  }
+
+  ctx.restore();
+}
+
+export function drawSheepHouseAlpine(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  season: Season,
+  isNight: boolean,
+  nowMs: number,
+  occupantColor: SheepColor | null = null
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  const w = 108 * scale;
+  const h = 82 * scale;
+  const occupied = occupantColor !== null;
+
+  if (isNight || occupied) {
+    const grad = ctx.createRadialGradient(0, -h * 0.36, 4, 0, -h * 0.36, w * 1.1);
+    grad.addColorStop(0, 'rgba(255, 220, 136, 0.48)');
+    grad.addColorStop(1, 'rgba(255, 220, 136, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(0, -h * 0.36, w * 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.fillStyle = 'rgba(65, 72, 50, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(0, 4 * scale, w * 0.55, 9.5 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.4, 1.8 * scale);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Stone Chimney (puffs cozy smoke rings when occupied!)
+  ctx.fillStyle = isNight ? '#8B8782' : '#B5AFA6';
+  ctx.beginPath();
+  ctx.roundRect(w * 0.22, -h * 0.96, 12 * scale, 22 * scale, 2.5 * scale);
+  ctx.fill();
+  ctx.stroke();
+
+  if (occupied || isNight) {
+    for (let k = 0; k < 2; k++) {
+      const ph = ((nowMs / 1500 + k * 0.5) % 1);
+      ctx.strokeStyle = `rgba(248, 244, 236, ${(0.7 * (1 - ph)).toFixed(2)})`;
+      ctx.lineWidth = 1.8 * scale;
+      ctx.beginPath();
+      ctx.arc(
+        w * 0.28 + ph * 9 * scale,
+        -h * 1.02 - ph * 18 * scale,
+        (3 + ph * 5) * scale,
+        0,
+        Math.PI * 2
+      );
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#3A2F2A';
+    ctx.lineWidth = Math.max(1.4, 1.8 * scale);
+  }
+
+  // Carved Honey-Pine Chalet Walls
+  ctx.fillStyle = isNight ? '#B89572' : '#E7C49B';
+  ctx.beginPath();
+  ctx.roundRect(-w * 0.43, -h * 0.58, w * 0.86, h * 0.58, 5 * scale);
+  ctx.fill();
+  ctx.stroke();
+
+  // Wide Arched Chalet Barn Doorway
+  ctx.fillStyle = occupied ? '#4F3528' : '#7D543D';
+  ctx.beginPath();
+  ctx.roundRect(-14 * scale, -32 * scale, 28 * scale, 31 * scale, [14 * scale, 14 * scale, 1, 1]);
+  ctx.fill();
+  ctx.stroke();
+
+  if (occupantColor) {
+    drawPeekingSleepingSheepHead(ctx, 0, -9 * scale, scale * 1.06, occupantColor, nowMs);
+  }
+
+  // Warm Chalet Windows with Flower Boxes
+  for (const wx of [-w * 0.28, w * 0.28]) {
+    ctx.fillStyle = isNight || occupied ? '#FFE594' : '#DCEEF6';
+    ctx.beginPath();
+    ctx.roundRect(wx - 7.5 * scale, -34 * scale, 15 * scale, 14 * scale, 3 * scale);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#C9635B';
+    ctx.beginPath();
+    ctx.arc(wx - 3.5 * scale, -19 * scale, 2.6 * scale, 0, Math.PI * 2);
+    ctx.arc(wx + 3.5 * scale, -19 * scale, 2.6 * scale, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Deep Barn-Red & Timber Alpine Overhang Roof
+  ctx.fillStyle = isNight ? '#8E4940' : '#BC6250';
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.53, -h * 0.52);
+  ctx.lineTo(0, -h * 0.98);
+  ctx.lineTo(w * 0.53, -h * 0.52);
+  ctx.lineTo(w * 0.45, -h * 0.48);
+  ctx.lineTo(0, -h * 0.87);
+  ctx.lineTo(-w * 0.45, -h * 0.48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  if (season === 'winter') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.53, -h * 0.52);
+    ctx.lineTo(0, -h * 0.98);
+    ctx.lineTo(w * 0.53, -h * 0.52);
+    ctx.lineTo(0, -h * 0.91);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Carved Cream Heart Emblem under Alpine Gable
+  ctx.fillStyle = '#FFF7EA';
+  ctx.beginPath();
+  ctx.arc(0, -h * 0.71, 6.5 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#D95D67';
+  ctx.beginPath();
+  ctx.arc(-1.6 * scale, -h * 0.715, 2.1 * scale, 0, Math.PI * 2);
+  ctx.arc(1.6 * scale, -h * 0.715, 2.1 * scale, 0, Math.PI * 2);
+  ctx.moveTo(-3.5 * scale, -h * 0.71);
+  ctx.lineTo(0, -h * 0.67);
+  ctx.lineTo(3.5 * scale, -h * 0.71);
+  ctx.fill();
+
+  if (occupied) {
+    const zFloat = ((nowMs / 1500) % 1) * 14 * scale;
+    ctx.fillStyle = '#3A2F2A';
+    ctx.font = `800 ${Math.round(11.5 * scale)}px Nunito, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('z z ♥', -w * 0.14, -h * 1.02 - zFloat);
+  }
+
+  ctx.restore();
+}
+
+export function drawOccupiedCottagePeek(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  dw: number,
+  dh: number,
+  scale: number,
+  occupantColor: SheepColor,
+  nowMs: number
+) {
+  ctx.save();
+  ctx.translate(ox, oy);
+  drawPeekingSleepingSheepHead(ctx, 0, -6 * scale, scale * 0.95, occupantColor, nowMs);
+  const zFloat = ((nowMs / 1500) % 1) * 14 * scale;
+  ctx.fillStyle = '#FFFDF7';
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = 1.5 * scale;
+  ctx.beginPath();
+  ctx.roundRect(-14 * scale, -dh * 0.98 - 16 * scale - zFloat, 28 * scale, 18 * scale, 9 * scale);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#3A2F2A';
+  ctx.font = `800 ${Math.round(10.5 * scale)}px Nunito, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('z z', 0, -dh * 0.98 - 7 * scale - zFloat);
+  ctx.restore();
+}
+
+export function drawTradingPostBadge(
+  ctx: CanvasRenderingContext2D,
+  ox: number,
+  oy: number,
+  dh: number,
+  scale: number,
+  pendingCoins: number,
+  hasStoredWool: boolean,
+  nowMs: number
+) {
+  if (pendingCoins <= 0 && !hasStoredWool) return;
+  const bob = Math.sin(nowMs / 280) * 2.4 * scale;
+  const by = oy - dh * 1.03 + bob;
+  const label = pendingCoins > 0 ? `🪙 +${pendingCoins}` : '🪙 +35%';
+
+  ctx.save();
+  ctx.font = `800 ${Math.round(11.5 * scale)}px Nunito, sans-serif`;
+  const tw = ctx.measureText(label).width;
+  const pw = tw + 14 * scale;
+  const ph = 20 * scale;
+
+  ctx.fillStyle = pendingCoins > 0 ? '#FCE084' : '#FFF8E5';
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = 1.8 * scale;
+  ctx.beginPath();
+  ctx.roundRect(ox - pw / 2, by - ph / 2, pw, ph, 999);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#3A2F2A';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, ox, by + 0.5 * scale);
+  ctx.restore();
+}
+
+export function drawSheepBandage(
+  ctx: CanvasRenderingContext2D,
+  baseW: number,
+  baseH: number,
+  scale: number
+) {
+  ctx.save();
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.1, 1.4 * scale);
+
+  // Cozy crisp white vet bandage wrap around torso + little coral heart-cross patch!
+  const bx = -baseW * 0.04;
+  const by = -baseH * 0.48;
+  const bw = baseW * 0.24;
+  const bh = baseH * 0.34;
+
+  ctx.fillStyle = '#FFFDF9';
+  ctx.beginPath();
+  ctx.roundRect(bx - bw / 2, by - bh / 2, bw, bh, 4 * scale);
+  ctx.fill();
+  ctx.stroke();
+
+  // Subtle gauze wrap lines
+  ctx.strokeStyle = 'rgba(150, 142, 134, 0.45)';
+  ctx.lineWidth = 1 * scale;
+  ctx.beginPath();
+  ctx.moveTo(bx - bw * 0.42, by - bh * 0.16);
+  ctx.lineTo(bx + bw * 0.42, by - bh * 0.04);
+  ctx.moveTo(bx - bw * 0.42, by + bh * 0.16);
+  ctx.lineTo(bx + bw * 0.42, by + bh * 0.26);
+  ctx.stroke();
+
+  // Tiny red/coral medical cross emblem
+  ctx.fillStyle = '#E05A66';
+  const cs = 2.2 * scale;
+  ctx.fillRect(bx - cs * 1.5, by - cs * 0.5, cs * 3, cs);
+  ctx.fillRect(bx - cs * 0.5, by - cs * 1.5, cs, cs * 3);
+
+  // Cute tiny adhesive plaster on forehead
+  const hx = baseW * 0.24;
+  const hy = -baseH * 0.72;
+  ctx.save();
+  ctx.translate(hx, hy);
+  ctx.rotate(-0.25);
+  ctx.fillStyle = '#FBE6CE';
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = 1.1 * scale;
+  ctx.beginPath();
+  ctx.roundRect(-4.5 * scale, -2 * scale, 9 * scale, 4 * scale, 2 * scale);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 
   ctx.restore();
 }
@@ -1297,7 +2063,8 @@ export function drawMelissaCat(
   pose: CatPose,
   nowMs: number,
   isLifted: boolean,
-  tiltAngle: number
+  tiltAngle: number,
+  hasBandage = false
 ) {
   ctx.save();
   ctx.translate(cx, cy);
@@ -1327,6 +2094,93 @@ export function drawMelissaCat(
   ctx.lineWidth = Math.max(1.3, 1.65 * scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
+
+  // Special Funny Pose: PUFFED-UP FUR & ARCHED BACK WATER PANIC ("шерсть дыбом и убегать"!)
+  if (pose === 'puffed_flee' && !isLifted) {
+    const scramble = Math.sin(nowMs / 35) * 6 * scale;
+    const bounceY = Math.abs(Math.sin(nowMs / 45)) * 7 * scale;
+    ctx.translate(0, -bounceY);
+
+    // 2x Thick Bottleneck Brush Tail sticking straight up in alarm!
+    ctx.save();
+    ctx.strokeStyle = furMain;
+    ctx.lineWidth = 11.5 * scale;
+    ctx.beginPath();
+    ctx.moveTo(-14 * scale, -15 * scale);
+    ctx.quadraticCurveTo(-24 * scale, -28 * scale, -19 * scale, -40 * scale);
+    ctx.stroke();
+    // Spiky fur triangles on bottleneck tail
+    ctx.fillStyle = furMain;
+    for (let ty = -18; ty >= -38; ty -= 5) {
+      ctx.beginPath();
+      ctx.moveTo(-21 * scale, ty * scale);
+      ctx.lineTo(-28 * scale, (ty - 2) * scale);
+      ctx.lineTo(-19 * scale, (ty - 4) * scale);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Rapidly scrambling legs
+    ctx.fillStyle = furMain;
+    for (const [lx, ph] of [
+      [-11, 1],
+      [-5, -1],
+      [6, -1],
+      [12, 1],
+    ]) {
+      ctx.beginPath();
+      ctx.roundRect((lx + ph * (scramble / scale)) * scale - 2.6 * scale, -6 * scale, 5.2 * scale, 9 * scale, 2.5 * scale);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // High Arched Halloween-Cat Back with Spiky Fur Ridge!
+    ctx.fillStyle = furMain;
+    ctx.beginPath();
+    ctx.ellipse(-1 * scale, -18 * scale, 18.5 * scale, 14.5 * scale, -0.08, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Spiky standing fur tufts all along her back!
+    for (let sx = -13; sx <= 8; sx += 4.2) {
+      ctx.beginPath();
+      ctx.moveTo((sx - 2.5) * scale, -29 * scale);
+      ctx.lineTo(sx * scale, -37 * scale);
+      ctx.lineTo((sx + 2.5) * scale, -29 * scale);
+      ctx.fill();
+    }
+
+    // Puffed Head with HUGE Startled Saucer Eyes!
+    const hx = 13 * scale;
+    const hy = -23 * scale;
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, 13.5 * scale, 12 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    for (const ex of [hx - 4.4 * scale, hx + 4.8 * scale]) {
+      ctx.fillStyle = '#F5F264';
+      ctx.beginPath();
+      ctx.arc(ex, hy - 1 * scale, 4.3 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Tiny shocked pinpoint pupil!
+      ctx.fillStyle = '#0B0A0C';
+      ctx.beginPath();
+      ctx.arc(ex + 0.4 * scale, hy - 1 * scale, 1.05 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Shocked open pink mouth
+    ctx.fillStyle = tonguePink;
+    ctx.beginPath();
+    ctx.ellipse(hx + 0.5 * scale, hy + 5 * scale, 2.4 * scale, 3 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.restore();
+    return;
+  }
 
   // Special Photo #4 Pose: Funny Belly-Up Sprawl with wide owl eyes!
   if (pose === 'sprawl' && !isLifted) {
@@ -1599,6 +2453,20 @@ export function drawMelissaCat(
   ctx.moveTo(hx + 6.5 * scale, hy + 4.4 * scale);
   ctx.lineTo(hx + 15 * scale, hy + 5.2 * scale);
   ctx.stroke();
+
+  // Cute Vet Bandage Wrap on Melissa after Vet Checkup!
+  if (hasBandage) {
+    ctx.fillStyle = '#FFFDF9';
+    ctx.strokeStyle = '#3A2F2A';
+    ctx.lineWidth = 1.2 * scale;
+    ctx.beginPath();
+    ctx.roundRect(-5 * scale, -18 * scale, 9 * scale, 12 * scale, 3 * scale);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#E05A66';
+    ctx.fillRect(-2.3 * scale, -12.7 * scale, 3.6 * scale, 1.4 * scale);
+    ctx.fillRect(-1.2 * scale, -13.8 * scale, 1.4 * scale, 3.6 * scale);
+  }
 
   ctx.restore();
 }

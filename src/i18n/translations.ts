@@ -102,6 +102,21 @@ export interface TranslationDict {
   mishapSavedToast: (name: string) => string;
   lambGrewUpToast: (name: string) => string;
   mishapStartedToast: (name: string, label: string) => string;
+  bandageBadge: string;
+  eternalBadge: string;
+  dropSwim: string;
+  dropCatWater: string;
+  dropDrink: string;
+  dropEat: string;
+  dropVet: string;
+  dropCatHouse: string;
+  dropSheepHouse: string;
+  tradingPostCollectedToast: (coins: number, woolSold: number) => string;
+  tradingPostOpenedToast: string;
+  vetCheckupStartedToast: (name: string) => string;
+  vetCheckupDoneToast: (name: string) => string;
+  catWaterPanicToast: (name: string) => string;
+  sheepSwimToast: (name: string) => string;
 
   // Personalities
   p_playful: string;
@@ -295,8 +310,12 @@ const ITEMS_EN: Record<string, { name: string; desc: string }> = {
   hayFeeder: { name: 'Hay Feeder', desc: 'Holds fragrant hay for hungry sheep, especially in winter.' },
   farmBell: { name: 'Pasture Bell', desc: 'Ring it to gently call all roaming sheep home to the pen.' },
   gardenPlot: { name: 'Flower Garden Bed', desc: 'A raised wooden planter with 3 soil slots to grow collectible blooms.' },
-  vetClinic: { name: 'Veterinary Cottage', desc: 'Warm herbal clinic with a weathervane. Gently heals and comforts your flock.' },
-  tradingPost: { name: 'Trading Post', desc: 'A little wool stall. Gives +35% more coins for your wool.' },
+  catHouseCozy: { name: 'Cozy Cat Cabin', desc: 'Warm wooden kitty house with a berry cushion & feather toy. Drag your cat here to curl up and purr!' },
+  catTreeTower: { name: 'Cat Castle & Moon Hammock', desc: 'Multi-level sisal cat tree with a top plush nest and dangling yarn ball. Drag your cat here to perch & play!' },
+  sheepHouseStraw: { name: 'Warm Thatch Sheepfold', desc: 'Cozy timber & straw shelter with a glowing lantern. Drag sheep here to snuggle inside (they also nap out on the meadow!).' },
+  sheepHouseAlpine: { name: 'Alpine Heart Chalet', desc: 'Carved wooden sheep cottage with flower boxes and puffing smoke rings when a sheep rests inside!' },
+  vetClinic: { name: 'Veterinary Cottage', desc: 'Drop any sheep or cat here for a cozy checkup — they emerge at 100% health wearing a cute bandage!' },
+  tradingPost: { name: 'Trading Post', desc: 'Earns passive coins over time! Click to collect stall earnings, sell stored wool for +35% coins, or open Trade.' },
   barn: { name: 'Barn', desc: 'Shelter for 4 sheep in rain, snow and at night. Stores 30 more hay.' },
   woolStorage: { name: 'Wool Storage', desc: 'Room for 40 more wool.' },
   gardenShed: { name: 'Garden Shed', desc: 'A cosy blue shed with flower pots.' },
@@ -330,8 +349,12 @@ const ITEMS_UK: Record<string, { name: string; desc: string }> = {
   hayFeeder: { name: 'Годівниця для сіна', desc: 'Зберігає запашне сіно для овечок, особливо взимку.' },
   farmBell: { name: 'Пастуший дзвіночок', desc: 'Подзвоніть, щоб лагідно покликати всіх овечок до загону.' },
   gardenPlot: { name: 'Садова клумба', desc: 'Дерев’яна грядка на 3 лунки для вирощування колекційних квітів.' },
-  vetClinic: { name: 'Ветеринарний будиночок', desc: 'Затишна трав’яна клініка з флюгером. Лікує та зігріває всю отару.' },
-  tradingPost: { name: 'Торгова ятка', desc: 'Маленька крамничка вовни. Дає на 35% більше монет за вовну.' },
+  catHouseCozy: { name: 'Затишний будиночок для киці', desc: 'Тепла дерев’яна хатинка з м’якою подушкою та пір’їнкою. Перенесіть сюди кицю, щоб вона згорнулася клубочком і муркотіла!' },
+  catTreeTower: { name: 'Котячий замок із гамаком', desc: 'Багаторівнева дряпалка з верхнім гніздечком і клубком пряжі. Перенесіть сюди кицю для гри та відпочинку!' },
+  sheepHouseStraw: { name: 'Солом’яна вівчарня', desc: 'Теплий будиночок зі свіжим сіном і ліхтариком. Перенесіть сюди овечку для сну (вони також полюбляють спати й просто на травичці!).' },
+  sheepHouseAlpine: { name: 'Альпійське шале для овечок', desc: 'Різьблений дерев’яний будиночок із квітами, що пускає затишні кільця диму, коли всередині спить овечка!' },
+  vetClinic: { name: 'Ветеринарний будиночок', desc: 'Перенесіть сюди овечку чи кицю на огляд — за мить вона вийде здоровою у милому білому бинтику!' },
+  tradingPost: { name: 'Торгова ятка', desc: 'Сама накопичує монети з часом! Клікніть, щоб забрати виручку, миттєво продати вовну на +35% дорожче або відкрити ярмарок.' },
   barn: { name: 'Стайня (Амбар)', desc: 'Захисток для 4 овець у дощ, сніг та вночі. Вміщує +30 сіна.' },
   woolStorage: { name: 'Сховище вовни', desc: 'Місце ще для 40 одиниць вовни.' },
   gardenShed: { name: 'Садовий сарайчик', desc: 'Затишний блакитний будиночок із вазонами квітів.' },
@@ -365,8 +388,12 @@ const ITEMS_PL: Record<string, { name: string; desc: string }> = {
   hayFeeder: { name: 'Paśnik na siano', desc: 'Mieści pachnące siano dla owiec, szczególnie zimą.' },
   farmBell: { name: 'Dzwonek pasterski', desc: 'Zadzwoń, aby łagodnie zawołać wszystkie owieczki do zagrody.' },
   gardenPlot: { name: 'Grządka kwiatowa', desc: 'Drewniana rabata z 3 miejscami do uprawy rzadkich kwiatów.' },
-  vetClinic: { name: 'Domek weterynarza', desc: 'Przytulna klinika ziołowa z wiatrowskazem. Leczy i ogrzewa stado.' },
-  tradingPost: { name: 'Stragan z wełną', desc: 'Małe stoisko handlowe. Daje +35% więcej monet za wełnę.' },
+  catHouseCozy: { name: 'Przytulny domek dla kotki', desc: 'Ciepła drewniana budka z poduszką i piórkiem. Przenieś tu kotkę, aby zwinęła się w kłębek i mruczała!' },
+  catTreeTower: { name: 'Koci zamek z hamakiem', desc: 'Wielopoziomowy drapak z legowiskiem na szczycie i kłębkiem włóczki. Przenieś tu kotkę do zabawy i drzemki!' },
+  sheepHouseStraw: { name: 'Słomiana owczarnia', desc: 'Ciepły domek ze świeżym sianem i latarenką. Przenieś tu owieczkę na drzemkę (owieczki śpią też chętnie pod chmurką!).' },
+  sheepHouseAlpine: { name: 'Alpejski domek dla owiec', desc: 'Rzeźbiony drewniany domek z kwiatami, z którego unoszą się kółka dymu, gdy w środku odpoczywa owieczka!' },
+  vetClinic: { name: 'Domek weterynarza', desc: 'Przenieś tu owieczkę lub kotkę na badanie — po chwili wyjdzie w pełni zdrowa z uroczym białym bandażem!' },
+  tradingPost: { name: 'Stragan z wełną', desc: 'Sam zbiera monety z czasem! Kliknij, aby odebrać utarg, od razu sprzedać wełnę o +35% drożej lub otworzyć handel.' },
   barn: { name: 'Stodoła', desc: 'Schronienie dla 4 owiec w deszczu, śniegu i w nocy. Mieści +30 siana.' },
   woolStorage: { name: 'Magazyn wełny', desc: 'Miejsce na 40 dodatkowych sztuk wełny.' },
   gardenShed: { name: 'Szopa ogrodowa', desc: 'Przytulny błękitny domek z doniczkami kwiatów.' },
@@ -660,6 +687,24 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     mishapSavedToast: (name) => `✨ You helped ${name} out of trouble! (+3 coins)`,
     lambGrewUpToast: (name) => `🐑 Little ${name} has grown into a fluffy adult sheep!`,
     mishapStartedToast: (name, label) => `🐾 Oh! ${name}: ${label}`,
+    bandageBadge: '🩹 Cozy vet bandage',
+    eternalBadge: '♾️ Eternal',
+    dropSwim: '🛁 Go for a swim!',
+    dropCatWater: '😾 Water?!',
+    dropDrink: '💧 Drink water',
+    dropEat: '🌾 Munch hay',
+    dropVet: '✚ Vet checkup',
+    dropCatHouse: '🐾 Cozy cat house',
+    dropSheepHouse: '🏠 Rest inside',
+    tradingPostCollectedToast: (coins, woolSold) =>
+      woolSold > 0
+        ? `🪙 Trading Post: sold ${woolSold} wool & collected stall earnings (+${coins} coins)!`
+        : `🪙 Trading Post: collected +${coins} coins from stall customers!`,
+    tradingPostOpenedToast: '🪙 Trading Post: shear some wool or wait for stall customers to earn bonus coins!',
+    vetCheckupStartedToast: (name) => `✚ ${name} went inside the Veterinary Cottage for a gentle checkup…`,
+    vetCheckupDoneToast: (name) => `🩹 ${name} came out of the Vet Cottage healthy & wearing a cute bandage!`,
+    catWaterPanicToast: (name) => `😾💦 Myaaow! ${name} puffed up her fur and bolted out of the water!`,
+    sheepSwimToast: (name) => `🛁 Splash! ${name} is happily swimming in the lagoon!`,
 
     p_playful: 'Playful',
     p_shy: 'Shy',
@@ -830,7 +875,7 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     lambsBornTitle: 'Lambs are born',
     popLimitTitle: 'Population limit',
     canPassAwayTitle: 'Animals can pass away',
-    canPassAwaySub: 'Old age or long neglect. When off, old sheep only rest more. Closing your Mac never harms the farm.',
+    canPassAwaySub: 'Natural flock lifecycle from old age (beloved starter pair & cat live forever!). Turn off if you want senior sheep to stay forever.',
 
     secSound: 'Sound',
     ambientSoundTitle: 'Ambient sound',
@@ -942,6 +987,24 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     mishapSavedToast: (name) => `✨ Ви виручили овечку ${name} із халепи! (+3 монети)`,
     lambGrewUpToast: (name) => `🐑 Маля ${name} виросло у пухнасту дорослу овечку!`,
     mishapStartedToast: (name, label) => `🐾 Ой! ${name}: ${label}`,
+    bandageBadge: '🩹 Ветеринарний бинтик',
+    eternalBadge: '♾️ Назавжди',
+    dropSwim: '🛁 Покупатися!',
+    dropCatWater: '😾 Вода?!',
+    dropDrink: '💧 Попити водички',
+    dropEat: '🌾 Поїсти сіна',
+    dropVet: '✚ На огляд до лікаря',
+    dropCatHouse: '🐾 У котячий будиночок',
+    dropSheepHouse: '🏠 Відпочити в будиночку',
+    tradingPostCollectedToast: (coins, woolSold) =>
+      woolSold > 0
+        ? `🪙 Торгова ятка: продано ${woolSold} вовни та зібрано виручку (+${coins} монет)!`
+        : `🪙 Торгова ятка: зібрано +${coins} монет від покупців!`,
+    tradingPostOpenedToast: '🪙 Торгова ятка: настрижіть вовни або зачекайте на покупців, щоб отримати монети!',
+    vetCheckupStartedToast: (name) => `✚ ${name} зайшла у Ветеринарний будиночок на теплий огляд…`,
+    vetCheckupDoneToast: (name) => `🩹 ${name} вийшла від ветеринара здоровою і в милому бинтику!`,
+    catWaterPanicToast: (name) => `😾💦 Мяяу! У киці ${name} шерсть стала дибки — вона чкурнула з води!`,
+    sheepSwimToast: (name) => `🛁 Плюх! ${name} радісно купається у ставочку!`,
 
     p_playful: 'Грайлива',
     p_shy: 'Сором’язлива',
@@ -1112,7 +1175,7 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     lambsBornTitle: 'Народження ягнят',
     popLimitTitle: 'Ліміт отари',
     canPassAwayTitle: 'Тварини можуть іти з життя',
-    canPassAwaySub: 'Від старості чи довгого недогляду. Коли вимкнено, старі вівці просто більше відпочивають. Закритий Mac ніколи не шкодить фермі.',
+    canPassAwaySub: 'Природний цикл життя отари від старості (улюблена головна пара овечок та киця живуть вічно!). Вимкніть, якщо не хочете, щоб старі овечки ставали хмаринками.',
 
     secSound: 'Звук',
     ambientSoundTitle: 'Звуки природи',
@@ -1224,6 +1287,24 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     mishapSavedToast: (name) => `✨ Uratowałeś owieczkę ${name} z opresji! (+3 monety)`,
     lambGrewUpToast: (name) => `🐑 Małe ${name} wyrosło na puszystą dorosłą owcę!`,
     mishapStartedToast: (name, label) => `🐾 Oj! ${name}: ${label}`,
+    bandageBadge: '🩹 Bandaż od weterynarza',
+    eternalBadge: '♾️ Na zawsze',
+    dropSwim: '🛁 Kąpiel w stawie!',
+    dropCatWater: '😾 Woda?!',
+    dropDrink: '💧 Napij się wody',
+    dropEat: '🌾 Zjedz siano',
+    dropVet: '✚ Badanie u weterynarza',
+    dropCatHouse: '🐾 Do kociego domku',
+    dropSheepHouse: '🏠 Odpocznij w domku',
+    tradingPostCollectedToast: (coins, woolSold) =>
+      woolSold > 0
+        ? `🪙 Stragan: sprzedano ${woolSold} szt. wełny i odebrano utarg (+${coins} monet)!`
+        : `🪙 Stragan: odebrano +${coins} monet od klientów!`,
+    tradingPostOpenedToast: '🪙 Stragan: ostrzyż owce lub poczekaj na klientów, aby zarobić monety!',
+    vetCheckupStartedToast: (name) => `✚ ${name} weszła do Domku weterynarza na badanie…`,
+    vetCheckupDoneToast: (name) => `🩹 ${name} wyszła od weterynarza zdrowa i w uroczym bandażu!`,
+    catWaterPanicToast: (name) => `😾💦 Miaau! ${name} nastroszyła futro i uciekła z wody!`,
+    sheepSwimToast: (name) => `🛁 Plusk! ${name} radośnie pływa w stawie!`,
 
     p_playful: 'Rozbrykana',
     p_shy: 'Nieśmiała',
@@ -1394,7 +1475,7 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     lambsBornTitle: 'Narodziny jagniąt',
     popLimitTitle: 'Limit stada',
     canPassAwayTitle: 'Zwierzęta mogą odchodzić',
-    canPassAwaySub: 'Ze starości lub długiego zaniedbania. Gdy wyłączone, stare owce po prostu więcej odpoczywają. Zamknięcie Maca nigdy nie szkodzi farmie.',
+    canPassAwaySub: 'Naturalny cykl życia stada ze starości (główna para owieczek oraz kotka żyją wiecznie!). Wyłącz, jeśli stare owce mają zostać na zawsze.',
 
     secSound: 'Dźwięk',
     ambientSoundTitle: 'Dźwięki otoczenia',

@@ -43,7 +43,11 @@ export type SheepActivity =
   | 'shelter'
   | 'zoomies'
   | 'chat'
-  | 'mishap';
+  | 'mishap'
+  | 'swim'
+  | 'homing'
+  | 'vet'
+  | 'house_rest';
 
 export type SheepMishapKind =
   | 'stuck_bush'
@@ -69,6 +73,8 @@ export interface SheepEntity {
   /** 0..1 progress toward lamb birth */
   pregnancyProgress: number;
   isPregnant: boolean;
+  /** If true, this sheep never grows frail or passes away (Vitalii & Diana!) */
+  isImmortal?: boolean;
   /** Night-owl trait: stays awake exploring under lanterns at night & naps by day */
   isNightOwl?: boolean;
   /** Active funny mishap requiring player help (or self-resolving gently after timeout) */
@@ -76,6 +82,18 @@ export interface SheepEntity {
   mishapTimer?: number;
   /** Shake / wiggle animation timer */
   shakeTimer?: number;
+  /** Multi-step navigation path (around fence corners & through open gate doorways) */
+  waypoints?: Array<{ x: number; y: number }>;
+  /** Remaining seconds swimming happily in the pond */
+  swimTimer?: number;
+  /** Remaining seconds inside the Veterinary Cottage checkup */
+  vetVisitTimer?: number;
+  vetClinicId?: string | null;
+  /** Remaining seconds wearing a cute white medical bandage after vet checkup */
+  bandageTimer?: number;
+  /** Currently resting inside a Sheep House / Barn */
+  shelterObjId?: string | null;
+  shelterTimer?: number;
 
   // Position in normalized desktop coordinates [0..1, 0..1]
   x: number;
@@ -110,7 +128,17 @@ export interface SheepEntity {
   tagPartnerId?: string | null;
 }
 
-export type CatPose = 'loaf' | 'blep' | 'sprawl' | 'walk' | 'sleep' | 'play';
+export type CatPose =
+  | 'loaf'
+  | 'blep'
+  | 'sprawl'
+  | 'walk'
+  | 'sleep'
+  | 'play'
+  | 'puffed_flee'
+  | 'drink'
+  | 'house_sleep'
+  | 'vet';
 
 export interface CatEntity {
   id: string;
@@ -129,6 +157,19 @@ export interface CatEntity {
   moodBubble?: string | null;
   moodBubbleTimer: number;
   flowerGiftCooldown: number;
+  waypoints?: Array<{ x: number; y: number }>;
+  /** Fur puffed up 2x in alarm when dropped in water! */
+  puffedTimer?: number;
+  /** Inside Vet Clinic checkup */
+  vetVisitTimer?: number;
+  vetClinicId?: string | null;
+  /** Cute paw/body bandage after Vet Clinic visit */
+  bandageTimer?: number;
+  /** Resting inside a Cat House / Cat Tree Tower */
+  houseObjId?: string | null;
+  houseTimer?: number;
+  /** Timer until next spontaneous cute meow/purr */
+  meowCooldown?: number;
 }
 
 export type CollectibleFlowerId =
@@ -198,6 +239,9 @@ export interface PlacedObject {
   animUntil?: number;
   /** Garden slots when itemId === 'gardenPlot' */
   gardenSlots?: GardenSlot[];
+  /** Passively accumulated coins ready to collect on 'tradingPost' */
+  pendingCoins?: number;
+  coinAccumSec?: number;
 }
 
 export type FenceStyle = 'wood' | 'white';
@@ -312,6 +356,8 @@ export interface DynamicWeatherState {
 
 export interface FarmState {
   version: number;
+  /** Monotonic state mutation counter — prevents stale background tabs/panels from overwriting newer saves */
+  revision?: number;
   paused: boolean;
   lastSavedAt: number;
 

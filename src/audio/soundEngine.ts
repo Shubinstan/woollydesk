@@ -208,24 +208,66 @@ class FarmSoundEngine {
         });
         break;
       case 'purr':
-        // Soft velvety Scottish Fold purr + gentle rising meow!
-        buf = this.makeBuffer(0.72, (t, r) => {
-          const purrRumble =
-            (Math.sin(t * 2 * Math.PI * 26) * 0.5 + 0.5) *
-            (Math.sin(t * 2 * Math.PI * 115) * 0.08 + r.brown() * 0.1) *
-            Math.sin(Math.min(1, t / 0.72) * Math.PI);
-          const meowU = Math.max(0, t - 0.12);
-          const meowEnv =
-            meowU > 0 && meowU < 0.42 ? Math.sin((meowU / 0.42) * Math.PI) : 0;
-          const meowFreq = 590 + Math.sin((meowU / 0.42) * Math.PI) * 140 - meowU * 110;
-          const meow =
-            (Math.sin(meowU * 2 * Math.PI * meowFreq) * 0.65 +
-              Math.sin(meowU * 2 * Math.PI * meowFreq * 2) * 0.22) *
-            meowEnv *
-            0.16;
-          return purrRumble + meow;
+        // Warm, soothing rhythmic Scottish Fold throat purr (inhale + exhale rumble!)
+        buf = this.makeBuffer(1.25, (t, r) => {
+          const cycle = 0.5 + 0.5 * Math.sin(t * 2 * Math.PI * 25.5);
+          const breathEnv = Math.sin(Math.min(1, t / 1.25) * Math.PI);
+          const rumble =
+            Math.sin(t * 2 * Math.PI * 52) * 0.28 +
+            Math.sin(t * 2 * Math.PI * 104) * 0.16 +
+            r.brown() * 0.34;
+          return rumble * (0.35 + 0.65 * cycle) * breathEnv * 0.72;
         });
         break;
+      case 'meow': {
+        // Expressive, sweet melodic kitten/cat "Mya-a-ow~" with formant harmonic contour
+        const dur = 0.56;
+        let ph = 0;
+        buf = this.makeBuffer(dur, (t, r) => {
+          const u = t / dur;
+          // Pitch rises warmly on "mya-" then glides gently down on "-ow"
+          const pitchCurve =
+            u < 0.28
+              ? 520 + (u / 0.28) * 320
+              : 840 - ((u - 0.28) / 0.72) * 350;
+          const vibrato = 1 + 0.018 * Math.sin(2 * Math.PI * 7.5 * t);
+          const f = pitchCurve * vibrato;
+          ph += f / SR;
+          const ang = 2 * Math.PI * ph;
+          // Mouth opening formant envelope ("m" -> "ya" -> "u")
+          const openMouth = Math.sin(Math.pow(u, 0.75) * Math.PI);
+          const voice =
+            Math.sin(ang) * 0.58 +
+            Math.sin(ang * 2) * (0.32 + 0.22 * openMouth) +
+            Math.sin(ang * 3) * (0.14 * openMouth) +
+            r.white() * 0.025;
+          const env =
+            Math.min(1, t / 0.035) *
+            Math.min(1, (dur - t) / 0.12) *
+            (0.65 + 0.35 * openMouth);
+          return voice * env * 0.38;
+        });
+        break;
+      }
+      case 'cat_startled': {
+        // Funny dramatic startled "Myaaow-PSSHH!" when Melissa touches river water!
+        const dur = 0.62;
+        let ph = 0;
+        buf = this.makeBuffer(dur, (t, r) => {
+          const u = t / dur;
+          const f = 760 + Math.sin(Math.min(1, u * 2.2) * Math.PI) * 460 - u * 220;
+          ph += f / SR;
+          const ang = 2 * Math.PI * ph;
+          const yowl =
+            (Math.sin(ang) * 0.55 + Math.sin(ang * 2) * 0.35 + Math.sin(ang * 3) * 0.18) *
+            Math.exp(-t * 3.2);
+          const hiss =
+            u > 0.15 ? (r.white() * 0.45 - r.brown() * 0.2) * Math.exp(-(u - 0.15) * 6.5) : 0;
+          const env = Math.min(1, t / 0.018) * Math.min(1, (dur - t) / 0.09);
+          return (yowl * 0.38 + hiss * 0.36) * env;
+        });
+        break;
+      }
       case 'bell':
         // Warm brass pasture bell with rich overtones
         buf = this.makeBuffer(1.15, (t) => {
@@ -498,11 +540,37 @@ class FarmSoundEngine {
     this.playOneShot('crunch', 0.8);
   }
 
+  public purr() {
+    if (!this.ambientEnabled && !this.toolEnabled) return;
+    this.ensureContext();
+    if (!this.canPlayAmbient() && !this.canPlayTool()) return;
+    this.playOneShot('purr', 0.92, 0.95 + Math.random() * 0.1);
+  }
+
+  public meow(soft = false) {
+    if (!this.ambientEnabled && !this.toolEnabled) return;
+    this.ensureContext();
+    if (!this.canPlayAmbient() && !this.canPlayTool()) return;
+    this.playOneShot('meow', soft ? 0.58 : 0.88, 0.94 + Math.random() * 0.14);
+  }
+
+  public catStartledMeow() {
+    if (!this.ambientEnabled && !this.toolEnabled) return;
+    this.ensureContext();
+    if (!this.canPlayAmbient() && !this.canPlayTool()) return;
+    this.playOneShot('cat_startled', 0.92, 0.96 + Math.random() * 0.08);
+  }
+
   public purrMeow() {
     if (!this.ambientEnabled && !this.toolEnabled) return;
     this.ensureContext();
     if (!this.canPlayAmbient() && !this.canPlayTool()) return;
-    this.playOneShot('purr', 0.85, 0.96 + Math.random() * 0.08);
+    if (Math.random() < 0.55) {
+      this.playOneShot('meow', 0.85, 0.95 + Math.random() * 0.12);
+      this.playOneShot('purr', 0.75, 0.98);
+    } else {
+      this.playOneShot('purr', 0.92, 0.96 + Math.random() * 0.08);
+    }
   }
 
   public bell() {

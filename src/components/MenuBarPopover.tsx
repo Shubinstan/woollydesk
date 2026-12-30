@@ -321,6 +321,7 @@ export const MenuBarPopover: React.FC<MenuBarPopoverProps> = ({
               >
                 <option value="auto">{t.auto}</option>
                 <option value="sunny">{t.w_sunny}</option>
+                <option value="cloudy">{t.w_cloudy}</option>
                 <option value="rain">{t.w_rain}</option>
                 <option value="storm">{t.w_storm}</option>
                 <option value="snow">{t.w_snow}</option>

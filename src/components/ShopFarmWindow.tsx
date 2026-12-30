@@ -139,6 +139,10 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                         | 'custom:hayFeeder'
                         | 'custom:farmBell'
                         | 'custom:gardenPlot'
+                        | 'custom:catHouseCozy'
+                        | 'custom:catTreeTower'
+                        | 'custom:sheepHouseStraw'
+                        | 'custom:sheepHouseAlpine'
                         | 'custom:vetClinic'
                     }
                     locked={!unlocked}

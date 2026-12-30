@@ -39,9 +39,14 @@ declare global {
 class NativeBridge {
   private lastIgnoreState: string | null = null;
   private listeners = new Set<(cmd: { type: string; payload?: unknown }) => void>();
+  private useCrossWindowChannel = false;
 
   constructor() {
     if (typeof window !== 'undefined') {
+      const q = new URLSearchParams(window.location.search);
+      const isSplitWindowRole = Boolean(q.get('role') || q.get('panel'));
+      this.useCrossWindowChannel = Boolean(window.woollyElectron || isSplitWindowRole);
+
       // macOS WKWebView command receiver
       window.__onWoollyNativeCommand__ = (cmd) => {
         this.listeners.forEach((fn) => fn(cmd));
@@ -52,8 +57,8 @@ class NativeBridge {
           this.listeners.forEach((fn) => fn(cmd));
         });
       }
-      // Cross-window sync channel (between desktop wallpaper overlay & floating Shop/Settings window)
-      if ('BroadcastChannel' in window) {
+      // Cross-window sync channel ONLY for split-window desktop roles (NEVER across independent browser tabs!)
+      if (this.useCrossWindowChannel && 'BroadcastChannel' in window) {
         const bc = new BroadcastChannel('woollydesk_ipc');
         bc.onmessage = (ev) => {
           if (ev.data && typeof ev.data.type === 'string') {
@@ -130,10 +135,37 @@ class NativeBridge {
     return null;
   }
 
-  public saveFarmState(state: FarmState, broadcast = true) {
+  public loadLatestLocalStorageState(): FarmState | null {
     try {
-      const serialized = JSON.stringify({ ...state, lastSavedAt: Date.now() });
+      const local = localStorage.getItem(STORAGE_KEY);
+      if (local) return JSON.parse(local) as FarmState;
+    } catch {
+      // ignore
+    }
+    return null;
+  }
+
+  public saveFarmState(state: FarmState, broadcast = true, forceOverwrite = false) {
+    try {
+      // Guard against stale hidden browser tabs overwriting a newer tab's localStorage state!
+      if (!forceOverwrite && !this.isNativeDesktop()) {
+        const existingRaw = localStorage.getItem(STORAGE_KEY);
+        if (existingRaw) {
+          try {
+            const existing = JSON.parse(existingRaw) as { revision?: number };
+            if ((existing.revision ?? 0) > (state.revision ?? 0)) {
+              return;
+            }
+          } catch {
+            // proceed with overwrite if corrupted
+          }
+        }
+      }
+
+      const payloadState: FarmState = { ...state, lastSavedAt: Date.now() };
+      const serialized = JSON.stringify(payloadState);
       localStorage.setItem(STORAGE_KEY, serialized);
+
       if (window.woollyElectron) {
         window.woollyElectron.saveState(serialized);
       } else if (window.webkit?.messageHandlers?.woollyNative) {
@@ -142,9 +174,9 @@ class NativeBridge {
           json: serialized,
         });
       }
-      if (broadcast && 'BroadcastChannel' in window) {
+      if (broadcast && this.useCrossWindowChannel && 'BroadcastChannel' in window) {
         const bc = new BroadcastChannel('woollydesk_ipc');
-        bc.postMessage({ type: 'STATE_SYNC', payload: state });
+        bc.postMessage({ type: 'STATE_SYNC', payload: payloadState });
         bc.close();
       }
     } catch {
@@ -153,7 +185,7 @@ class NativeBridge {
   }
 
   public broadcastCommand(type: string, payload?: unknown) {
-    if ('BroadcastChannel' in window) {
+    if (this.useCrossWindowChannel && 'BroadcastChannel' in window) {
       const bc = new BroadcastChannel('woollydesk_ipc');
       bc.postMessage({ type, payload });
       bc.close();
@@ -183,7 +215,14 @@ class NativeBridge {
     }
   }
 
-  public requestFloatingPanel(kind: 'shop' | 'settings', tab?: string): boolean {
+  public requestFloatingPanel(
+    kind: 'shop' | 'settings',
+    tab?: string,
+    latestState?: FarmState
+  ): boolean {
+    if (latestState) {
+      this.saveFarmState(latestState, false, true);
+    }
     if (window.woollyElectron?.isDesktopOverlay) {
       window.woollyElectron.openFloatingWindow(kind, tab);
       return true;

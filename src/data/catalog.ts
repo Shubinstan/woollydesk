@@ -24,6 +24,28 @@ export interface ShopCatalogItem {
   vetHealingRadius?: number;
 }
 
+export function isCatHouseItem(itemId: string): boolean {
+  return itemId === 'catHouseCozy' || itemId === 'catTreeTower';
+}
+
+export function isSheepHouseItem(itemId: string): boolean {
+  return (
+    itemId === 'sheepHouseStraw' ||
+    itemId === 'sheepHouseAlpine' ||
+    itemId === 'barn' ||
+    itemId === 'gardenShed' ||
+    itemId === 'lineHouse' ||
+    itemId === 'pinkCottage' ||
+    itemId === 'whiteHata' ||
+    itemId === 'lavenderCottage' ||
+    itemId === 'whiteCottage' ||
+    itemId === 'paintedHata' ||
+    itemId === 'aFrameCabin' ||
+    itemId === 'forestCottage' ||
+    itemId === 'logCabin'
+  );
+}
+
 export const SHOP_ITEMS: ShopCatalogItem[] = [
   // Essential Farm Utility & Core Buildings
   {
@@ -57,6 +79,44 @@ export const SHOP_ITEMS: ShopCatalogItem[] = [
     widthRatio: 0.072,
     priceCoins: 26,
     unlockWool: 0,
+  },
+  {
+    id: 'catHouseCozy',
+    category: 'building',
+    spriteKey: 'custom:catHouseCozy',
+    widthRatio: 0.056,
+    priceCoins: 32,
+    unlockWool: 0,
+    glowsAtNight: true,
+  },
+  {
+    id: 'catTreeTower',
+    category: 'building',
+    spriteKey: 'custom:catTreeTower',
+    widthRatio: 0.054,
+    priceCoins: 48,
+    unlockWool: 4,
+    glowsAtNight: true,
+  },
+  {
+    id: 'sheepHouseStraw',
+    category: 'building',
+    spriteKey: 'custom:sheepHouseStraw',
+    widthRatio: 0.078,
+    priceCoins: 42,
+    unlockWool: 0,
+    glowsAtNight: true,
+    shelterCapacity: 2,
+  },
+  {
+    id: 'sheepHouseAlpine',
+    category: 'building',
+    spriteKey: 'custom:sheepHouseAlpine',
+    widthRatio: 0.084,
+    priceCoins: 68,
+    unlockWool: 6,
+    glowsAtNight: true,
+    shelterCapacity: 3,
   },
   {
     id: 'vetClinic',

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import {
+  drawCatHouseCozy,
+  drawCatTreeTower,
   drawCollectibleFlower,
   drawContinuousGardenPaths,
   drawFarmBell,
@@ -8,6 +10,8 @@ import {
   drawHayFeeder,
   drawMelissaCat,
   drawSheepAccessory,
+  drawSheepHouseAlpine,
+  drawSheepHouseStraw,
   drawVetClinic,
   drawWaterTrough,
 } from '../graphics/assetLoader';
@@ -19,6 +23,10 @@ interface ItemPreviewThumbProps {
     | 'custom:hayFeeder'
     | 'custom:farmBell'
     | 'custom:gardenPlot'
+    | 'custom:catHouseCozy'
+    | 'custom:catTreeTower'
+    | 'custom:sheepHouseStraw'
+    | 'custom:sheepHouseAlpine'
     | 'custom:vetClinic'
     | 'custom:melissaCat'
     | 'custom:woodFence'
@@ -77,6 +85,14 @@ export const ItemPreviewThumb: React.FC<ItemPreviewThumbProps> = ({ kind, locked
         false,
         0
       );
+    } else if (kind === 'custom:catHouseCozy') {
+      drawCatHouseCozy(ctx, W / 2, H - 7, 0.84, 'summer', false, 1200, true);
+    } else if (kind === 'custom:catTreeTower') {
+      drawCatTreeTower(ctx, W / 2 - 2, H - 5, 0.74, 'summer', false, 1200, true);
+    } else if (kind === 'custom:sheepHouseStraw') {
+      drawSheepHouseStraw(ctx, W / 2, H - 7, 0.64, 'summer', false, 1200, 'white');
+    } else if (kind === 'custom:sheepHouseAlpine') {
+      drawSheepHouseAlpine(ctx, W / 2, H - 6, 0.58, 'summer', false, 1200, 'brown');
     } else if (kind === 'custom:vetClinic') {
       drawVetClinic(ctx, W / 2, H - 6, 0.56, 'summer', false, 0);
     } else if (kind === 'custom:melissaCat') {

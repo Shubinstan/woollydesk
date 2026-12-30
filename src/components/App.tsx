@@ -13,9 +13,11 @@ import {
   build25DPenFences,
   buildSmoothStarterPaths,
   canSheepPairTogether,
+  computeSmartPath,
   createInitialFarmState,
   createMelissaCat,
   createSheep,
+  dropAnimalAt,
   getActiveSeason,
   getActiveWeather,
   getMaxHayStorage,
@@ -23,10 +25,11 @@ import {
   getNightFactor,
   getWoolSellPrices,
   isDarkFleece,
+  isImmortalSheep,
   pickGardenSeedFlower,
   pickNewSheepName,
   rescueSheepFromMishap,
-  routeThroughOpenGate,
+  ringPastureBell,
   spawnWildFlower,
   tickFarmSimulation,
   uid,
@@ -72,23 +75,51 @@ export const App: React.FC = () => {
   const urlFlags = useMemo(() => getInitialUrlFlags(), []);
 
   const [farmState, setFarmState] = useState<FarmState>(() => {
-    const saved = nativeBridge.loadFarmState();
-    if (saved && Array.isArray(saved.sheep) && saved.settings) {
-      if ((saved.settings.language as string) === 'ru') {
-        saved.settings.language = 'system';
+    try {
+      const q = new URLSearchParams(window.location.search);
+      if (q.get('reset') === '1') {
+        try {
+          localStorage.removeItem('woollydesk_farm_state_v1');
+        } catch {
+          // ignore
+        }
+        const resetFresh = createInitialFarmState();
+        nativeBridge.saveFarmState(resetFresh, false, true);
+        return resetFresh;
       }
-      // Smoothly upgrade v1/v2/v3 saves to v4 (2.5D trapezoid pen, redesigned cottage & raised planter,
-      // strict fence collision, exclusive Vitalii <-> Diana soulmate bond, Night Owls & rarer flowers!)
-      if ((saved.version ?? 1) < 4) {
-        const isOnlinePagesDemo =
-          typeof window !== 'undefined' &&
-          !window.webkit?.messageHandlers?.woollyNative &&
-          window.location.hostname.endsWith('github.io');
-        const freshLayout = createInitialFarmState(saved.settings);
-        const existingObjs = [...saved.objects];
+
+      const saved = nativeBridge.loadFarmState();
+      if (saved && Array.isArray(saved.sheep) && saved.settings) {
+        if ((saved.settings.language as string) === 'ru') {
+          saved.settings.language = 'system';
+        }
+        // Smoothly upgrade saves (< v5) without losing user-placed buildings, sheep, or weather/time overrides!
+        if ((saved.version ?? 1) < 5) {
+          const isOnlinePagesDemo =
+            typeof window !== 'undefined' &&
+            !window.webkit?.messageHandlers?.woollyNative &&
+            window.location.hostname.endsWith('github.io');
+          const freshLayout = createInitialFarmState(saved.settings);
+
+          // Convert untouched legacy starter static flower_0 / flower_2 at (0.505, 0.79) / (0.54, 0.82)
+          // into genuine collectible wildFlowers so 100% of meadow flowers can be picked up!
+          const existingObjs = (Array.isArray(saved.objects) ? saved.objects : []).filter(
+            (o) =>
+              !(
+                (o.itemId === 'flower_0' && Math.hypot(o.x - 0.505, o.y - 0.79) < 0.03) ||
+                (o.itemId === 'flower_2' && Math.hypot(o.x - 0.54, o.y - 0.82) < 0.03)
+              )
+          );
+
+        for (const o of existingObjs) {
+          if (o.itemId === 'tradingPost' && o.pendingCoins === undefined) {
+            o.pendingCoins = 3;
+            o.coinAccumSec = 0;
+          }
+        }
 
         const vetObj = existingObjs.find((o) => o.itemId === 'vetClinic');
-        if (!vetObj) {
+        if (!vetObj && (saved.version ?? 1) < 4) {
           existingObjs.push({
             id: uid('obj'),
             itemId: 'vetClinic',
@@ -96,13 +127,10 @@ export const App: React.FC = () => {
             x: 0.34,
             y: 0.38,
           });
-        } else if (Math.hypot(vetObj.x - 0.35, vetObj.y - 0.41) < 0.05) {
-          vetObj.x = 0.34;
-          vetObj.y = 0.38;
         }
 
         const gardenObj = existingObjs.find((o) => o.itemId === 'gardenPlot');
-        if (!gardenObj) {
+        if (!gardenObj && (saved.version ?? 1) < 4) {
           existingObjs.push({
             id: uid('obj'),
             itemId: 'gardenPlot',
@@ -115,13 +143,10 @@ export const App: React.FC = () => {
               { flowerId: null, growth: 0, watered: false },
             ],
           });
-        } else if (Math.hypot(gardenObj.x - 0.48, gardenObj.y - 0.49) < 0.06) {
-          gardenObj.x = 0.485;
-          gardenObj.y = 0.445;
         }
 
         const bellObj = existingObjs.find((o) => o.itemId === 'farmBell');
-        if (!bellObj) {
+        if (!bellObj && (saved.version ?? 1) < 4) {
           existingObjs.push({
             id: uid('obj'),
             itemId: 'farmBell',
@@ -130,8 +155,9 @@ export const App: React.FC = () => {
             y: 0.9,
           });
         } else if (
-          Math.hypot(bellObj.x - 0.34, bellObj.y - 0.855) < 0.07 ||
-          Math.hypot(bellObj.x - 0.242, bellObj.y - 0.875) < 0.04
+          bellObj &&
+          (Math.hypot(bellObj.x - 0.34, bellObj.y - 0.855) < 0.07 ||
+            Math.hypot(bellObj.x - 0.242, bellObj.y - 0.875) < 0.04)
         ) {
           bellObj.x = 0.252;
           bellObj.y = 0.9;
@@ -139,26 +165,38 @@ export const App: React.FC = () => {
 
         const migratedSheep = saved.sheep.map((s) => ({
           ...s,
-          x: Math.min(0.81, Math.max(0.18, s.x)),
-          tx: Math.min(0.81, Math.max(0.18, s.tx)),
+          x: Math.min(0.82, Math.max(0.17, s.x)),
+          tx: Math.min(0.82, Math.max(0.17, s.tx)),
           mishap: null,
           mishapTimer: 0,
           shakeTimer: 0,
+          waypoints: [],
+          swimTimer: 0,
+          vetVisitTimer: 0,
+          vetClinicId: null,
+          bandageTimer: s.bandageTimer ?? 0,
+          shelterObjId: null,
+          shelterTimer: 0,
+          isImmortal: isImmortalSheep(s),
           isNightOwl:
             s.isNightOwl ??
             (s.name.toLowerCase() === 'biscuit' || s.personality === 'curious'),
         }));
 
-        // Enforce Vitalii <-> Diana 100% exclusive soulmate bond!
+        // Enforce Vitalii <-> Diana 100% exclusive soulmate bond & immortality!
         const vitaliiSheep = migratedSheep.find((s) =>
-          ['vitalii', 'виталий', 'віталій'].includes(s.name.trim().toLowerCase())
+          ['vitalii', 'виталий', 'віталій', 'toffee'].includes(
+            s.name.trim().toLowerCase()
+          )
         );
         const dianaSheep = migratedSheep.find((s) =>
-          ['diana', 'диана', 'діана'].includes(s.name.trim().toLowerCase())
+          ['diana', 'диана', 'діана', 'clover'].includes(s.name.trim().toLowerCase())
         );
         if (vitaliiSheep && dianaSheep) {
           vitaliiSheep.exclusivePartnerName = dianaSheep.name;
           dianaSheep.exclusivePartnerName = vitaliiSheep.name;
+          vitaliiSheep.isImmortal = true;
+          dianaSheep.isImmortal = true;
           vitaliiSheep.partnerId = dianaSheep.id;
           dianaSheep.partnerId = vitaliiSheep.id;
           for (const other of migratedSheep) {
@@ -174,44 +212,63 @@ export const App: React.FC = () => {
         }
 
         const upgradedFences =
-          !saved.fences || saved.fences.length <= 6
+          !saved.fences || ((saved.version ?? 1) < 4 && saved.fences.length <= 6)
             ? build25DPenFences()
             : saved.fences;
 
         const migrated: FarmState = {
           ...saved,
-          version: 4,
+          version: 5,
+          revision: (saved.revision ?? 1) + 1,
+          settings: {
+            ...saved.settings,
+            animalsCanPassAway: true,
+          },
           pond: freshLayout.pond,
           fences: upgradedFences,
           paths:
-            !saved.paths || saved.paths.length <= 28
+            !saved.paths || ((saved.version ?? 1) < 4 && saved.paths.length <= 28)
               ? buildSmoothStarterPaths()
               : saved.paths,
           flowerSeeds: saved.flowerSeeds ?? 4,
           unlockedAccessories: saved.unlockedAccessories ?? ['scarf_red', 'flower_crown'],
           herbarium: saved.herbarium ?? { meadow_daisy: 1 },
-          wildFlowers: (saved.wildFlowers ?? []).slice(0, 1),
+          wildFlowers:
+            saved.wildFlowers && saved.wildFlowers.length > 0
+              ? saved.wildFlowers.slice(0, 2)
+              : freshLayout.wildFlowers,
           weatherCycle: saved.weatherCycle ?? freshLayout.weatherCycle,
-          cat: saved.cat ?? createMelissaCat(isOnlinePagesDemo),
+          cat: saved.cat
+            ? {
+                ...saved.cat,
+                pose:
+                  saved.cat.pose === 'vet' || saved.cat.pose === 'house_sleep'
+                    ? 'blep'
+                    : saved.cat.pose,
+                houseObjId: null,
+                vetClinicId: null,
+                meowCooldown: 25,
+              }
+            : createMelissaCat(isOnlinePagesDemo),
           sheep: migratedSheep,
-          objects: existingObjs.map((o) => ({
-            ...o,
-            x: Math.min(0.81, Math.max(0.18, o.x)),
-          })),
+          objects: existingObjs,
         };
         const caughtUp = applyOfflineCatchup(migrated);
-        nativeBridge.saveFarmState(caughtUp, false);
+        nativeBridge.saveFarmState(caughtUp, false, true);
         return caughtUp;
       }
       return applyOfflineCatchup(saved);
     }
+    } catch {
+      // Fallback cleanly to fresh farm if corrupted storage encountered
+    }
     const fresh = createInitialFarmState();
-    nativeBridge.saveFarmState(fresh, false);
+    nativeBridge.saveFarmState(fresh, false, true);
     return fresh;
   });
 
+  // Authoritative mutable simulation ref — NEVER reassigned during React render body!
   const stateRef = useRef<FarmState>(farmState);
-  stateRef.current = farmState;
 
   const spiritsRef = useRef<SpiritCloud[]>([]);
   const [, setRenderTick] = useState(0);
@@ -262,17 +319,37 @@ export const App: React.FC = () => {
   }, []);
 
   const commitMutation = useCallback((broadcast = true) => {
-    const snapshot = { ...stateRef.current, lastSavedAt: Date.now() };
+    stateRef.current.revision = (stateRef.current.revision ?? 1) + 1;
+    stateRef.current.lastSavedAt = Date.now();
+    const snapshot = { ...stateRef.current };
     setFarmState(snapshot);
     nativeBridge.saveFarmState(snapshot, broadcast);
+  }, []);
+
+  // When a browser tab regains visibility, adopt any newer revision saved in localStorage
+  useEffect(() => {
+    if (nativeBridge.isNativeDesktop()) return;
+    const onVisChange = () => {
+      if (!document.hidden) {
+        const latest = nativeBridge.loadLatestLocalStorageState();
+        if (latest && (latest.revision ?? 0) > (stateRef.current.revision ?? 0)) {
+          stateRef.current = latest;
+          setFarmState({ ...latest });
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => document.removeEventListener('visibilitychange', onVisChange);
   }, []);
 
   useEffect(() => {
     return nativeBridge.onCommand((cmd) => {
       if (cmd.type === 'STATE_SYNC' && cmd.payload) {
         const incoming = cmd.payload as FarmState;
-        stateRef.current = incoming;
-        setFarmState(incoming);
+        if ((incoming.revision ?? 0) >= (stateRef.current.revision ?? 0)) {
+          stateRef.current = incoming;
+          setFarmState({ ...incoming });
+        }
       } else if (cmd.type === 'OPEN_SHOP') {
         const tab = (cmd.payload as ShopTabId) || 'farm';
         setShopTab(tab);
@@ -303,7 +380,11 @@ export const App: React.FC = () => {
           ...stateRef.current.settings,
           ...(cmd.payload as Partial<FarmSettings>),
         };
-        commitMutation(true);
+        if (!urlFlags.panelParam) {
+          commitMutation(true);
+        } else {
+          setFarmState({ ...stateRef.current });
+        }
       }
     });
   }, [commitMutation, urlFlags.panelParam]);
@@ -336,9 +417,11 @@ export const App: React.FC = () => {
       last = now;
 
       const st = stateRef.current;
+      const isBrowserHidden = !nativeBridge.isNativeDesktop() && document.hidden;
       const isOcc = occludedRef.current || document.hidden;
 
-      if (!st.paused) {
+      // Never simulate or overwrite localStorage from a hidden background browser tab!
+      if (!st.paused && !isBrowserHidden) {
         let remaining = Math.min(2.5, rawDt);
         let hadToast = false;
         const curT = tRef.current;
@@ -356,12 +439,21 @@ export const App: React.FC = () => {
             lambGrewUp: curT.lambGrewUpToast,
             mishapStarted: curT.mishapStartedToast,
             mishapLabels: curT.mishapLabels,
+            vetCheckupDone: curT.vetCheckupDoneToast,
           });
           if (ev.newSpirits.length > 0) {
             spiritsRef.current.push(...ev.newSpirits);
           }
           if (ev.bleatLamb && !isOcc) {
             farmSound.bleat(true);
+          }
+          if (ev.catVocal === 'meow' && !isOcc) {
+            farmSound.meow(true);
+          } else if (ev.catVocal === 'purr' && !isOcc) {
+            farmSound.purr();
+          }
+          if (ev.vetDone && !isOcc) {
+            farmSound.chime();
           }
           for (const msg of ev.toasts) {
             hadToast = true;
@@ -390,7 +482,11 @@ export const App: React.FC = () => {
     };
 
     timerId = window.setTimeout(step, 250);
-    const onBeforeUnload = () => nativeBridge.saveFarmState(stateRef.current, false);
+    const onBeforeUnload = () => {
+      if (nativeBridge.isNativeDesktop() || !document.hidden) {
+        nativeBridge.saveFarmState(stateRef.current, false);
+      }
+    };
     window.addEventListener('pagehide', onBeforeUnload);
 
     return () => {
@@ -471,25 +567,38 @@ export const App: React.FC = () => {
   const updateSettings = useCallback(
     (patch: Partial<FarmSettings>) => {
       stateRef.current.settings = { ...stateRef.current.settings, ...patch };
+      if (urlFlags.panelParam === 'settings') {
+        setFarmState({ ...stateRef.current });
+        nativeBridge.broadcastCommand('UPDATE_SETTINGS', patch);
+        return;
+      }
       commitMutation(true);
     },
-    [commitMutation]
+    [commitMutation, urlFlags.panelParam]
   );
 
   const handleApplyCity = useCallback(
     async (city: string) => {
+      const live = await fetchRealWeather(city);
       stateRef.current.settings = {
         ...stateRef.current.settings,
         cityQuery: city,
         realWeatherEnabled: true,
       };
-      const live = await fetchRealWeather(city);
       if (live) {
         stateRef.current.liveWeather = live;
       }
+      if (urlFlags.panelParam === 'settings') {
+        setFarmState({ ...stateRef.current });
+        nativeBridge.broadcastCommand('UPDATE_SETTINGS', {
+          cityQuery: city,
+          realWeatherEnabled: true,
+        });
+        return;
+      }
       commitMutation(true);
     },
-    [commitMutation]
+    [commitMutation, urlFlags.panelParam]
   );
 
   const recordHerbariumFlower = useCallback(
@@ -515,7 +624,7 @@ export const App: React.FC = () => {
     st.cat.purrTimer = 50;
     st.cat.pose = Math.random() < 0.35 ? 'sprawl' : 'blep';
     st.cat.stateTimer = 4.5;
-    st.cat.moodBubble = '♥';
+    st.cat.moodBubble = Math.random() < 0.5 ? 'мур~ ♥' : 'мяу~ ♪';
     st.cat.moodBubbleTimer = 2.8;
     farmSound.purrMeow();
 
@@ -571,19 +680,21 @@ export const App: React.FC = () => {
       // Bring the bonded pair nose-to-nose (respecting closed fences!)
       const meetX = (sh.x + partner.x) / 2;
       const meetY = (sh.y + partner.y) / 2;
-      const wpA = routeThroughOpenGate(sh.x, sh.y, meetX - 0.02, meetY, st.fences);
-      const wpB = routeThroughOpenGate(partner.x, partner.y, meetX + 0.02, meetY, st.fences);
-      if (wpA) {
-        sh.tx = wpA.x;
-        sh.ty = wpA.y;
+      const chainA = computeSmartPath(sh.x, sh.y, meetX - 0.02, meetY, st.fences, st.pond);
+      const chainB = computeSmartPath(partner.x, partner.y, meetX + 0.02, meetY, st.fences, st.pond);
+      if (chainA && chainA.length > 0) {
+        sh.tx = chainA[0].x;
+        sh.ty = chainA[0].y;
+        sh.waypoints = chainA.slice(1);
         sh.activity = 'walk';
-        sh.stateTimer = 3.5;
+        sh.stateTimer = 5;
       }
-      if (wpB) {
-        partner.tx = wpB.x;
-        partner.ty = wpB.y;
+      if (chainB && chainB.length > 0) {
+        partner.tx = chainB[0].x;
+        partner.ty = chainB[0].y;
+        partner.waypoints = chainB.slice(1);
         partner.activity = 'walk';
-        partner.stateTimer = 3.5;
+        partner.stateTimer = 5;
       }
       sh.dir = partner.x >= sh.x ? 1 : -1;
       partner.dir = sh.x >= partner.x ? 1 : -1;
@@ -755,27 +866,35 @@ export const App: React.FC = () => {
           commitMutation(true);
         }
       } else if (obj.itemId === 'farmBell') {
-        // Call all sheep home toward the pasture gate (routing cleanly through open gates only!)
+        // Call all sheep home right into the pen (auto-opens gate if closed & navigates around corners!)
         farmSound.bell();
-        for (const sh of st.sheep) {
-          if (sh.mishap === 'lost_scared') {
-            rescueSheepFromMishap(st, sh);
-          }
-          const goalX = Math.min(0.39, Math.max(0.21, 0.3 + (Math.random() - 0.5) * 0.12));
-          const goalY = Math.min(0.79, Math.max(0.59, 0.7 + (Math.random() - 0.5) * 0.1));
-          const wp = routeThroughOpenGate(sh.x, sh.y, goalX, goalY, st.fences);
-          if (wp && !sh.mishap) {
-            sh.tx = wp.x;
-            sh.ty = wp.y;
-            sh.activity = 'tag';
-            sh.stateTimer = 6;
-          }
-          sh.hopTimer = 0.5;
-          sh.moodBubble = '♪';
-          sh.moodBubbleTimer = 2.8;
-        }
+        ringPastureBell(st);
         pushToast(tRef.current.bellCalledToast);
         commitMutation(true);
+      } else if (obj.itemId === 'tradingPost') {
+        // 1-Click Trading Post: collect passive stall earnings + sell stored wool at +35% bonus!
+        const prices = getWoolSellPrices(st.objects);
+        const pending = obj.pendingCoins ?? 0;
+        const woolCount = st.lightWool + st.darkWool;
+        const woolValue = st.lightWool * prices.light + st.darkWool * prices.dark;
+        const totalEarned = pending + woolValue;
+
+        if (totalEarned > 0) {
+          obj.pendingCoins = 0;
+          st.lightWool = 0;
+          st.darkWool = 0;
+          st.coins += totalEarned;
+          farmSound.coin();
+          pushToast(tRef.current.tradingPostCollectedToast(totalEarned, woolCount));
+          commitMutation(true);
+        } else {
+          farmSound.chime();
+          pushToast(tRef.current.tradingPostOpenedToast);
+          setShopTab('trade');
+          if (!nativeBridge.requestFloatingPanel('shop', 'trade', stateRef.current)) {
+            setShopOpen(true);
+          }
+        }
       } else if (obj.itemId === 'vetClinic') {
         farmSound.chime();
         for (const sh of st.sheep) {
@@ -828,12 +947,55 @@ export const App: React.FC = () => {
         }
         // Otherwise open the Garden & Herbarium tab!
         setShopTab('garden');
-        if (!nativeBridge.requestFloatingPanel('shop', 'garden')) {
+        if (!nativeBridge.requestFloatingPanel('shop', 'garden', stateRef.current)) {
           setShopOpen(true);
         }
+      } else if (obj.itemId === 'flower_0' || obj.itemId === 'flower_2') {
+        // Clicking user-placed decorative wildflowers collects them into Herbarium!
+        const fid: CollectibleFlowerId =
+          obj.itemId === 'flower_2' ? 'meadow_daisy' : 'crimson_poppy';
+        st.objects = st.objects.filter((o) => o.id !== obj.id);
+        recordHerbariumFlower(fid);
       }
     },
     [commitMutation, pushToast, recordHerbariumFlower]
+  );
+
+  const handleAnimalDropped = useCallback(
+    (
+      kind: 'sheep' | 'cat',
+      id: string,
+      outcome: ReturnType<typeof dropAnimalAt>
+    ) => {
+      const st = stateRef.current;
+      const name =
+        kind === 'cat'
+          ? st.cat?.name ?? 'Melissa'
+          : st.sheep.find((s) => s.id === id)?.name ?? 'Sheep';
+
+      if (outcome === 'swim') {
+        farmSound.splash();
+        farmSound.bleat(false);
+        pushToast(tRef.current.sheepSwimToast(name));
+      } else if (outcome === 'cat_water_panic') {
+        farmSound.splash();
+        farmSound.catStartledMeow();
+        pushToast(tRef.current.catWaterPanicToast(name));
+      } else if (outcome === 'vet') {
+        farmSound.chime();
+        pushToast(tRef.current.vetCheckupStartedToast(name));
+      } else if (outcome === 'cat_house') {
+        farmSound.purr();
+      } else if (outcome === 'sheep_house') {
+        farmSound.chime();
+        farmSound.bleat(false);
+      } else if (outcome === 'drink') {
+        farmSound.splash();
+      } else if (outcome === 'eat') {
+        farmSound.crunch();
+      }
+    },
+    [pushToast]
   );
 
   const handlePlantGardenSlot = useCallback(
@@ -1033,14 +1195,14 @@ export const App: React.FC = () => {
   const handleOpenShopTab = useCallback((tab: ShopTabId) => {
     setShopTab(tab);
     setSettingsOpen(false);
-    if (!nativeBridge.requestFloatingPanel('shop', tab)) {
+    if (!nativeBridge.requestFloatingPanel('shop', tab, stateRef.current)) {
       setShopOpen(true);
     }
   }, []);
 
   const handleOpenSettings = useCallback(() => {
     setShopOpen(false);
-    if (!nativeBridge.requestFloatingPanel('settings')) {
+    if (!nativeBridge.requestFloatingPanel('settings', undefined, stateRef.current)) {
       setSettingsOpen(true);
     }
   }, []);
@@ -1155,6 +1317,17 @@ export const App: React.FC = () => {
           syncClickThrough();
         }}
         onPushToast={pushToast}
+        onExitPlaceBuildMode={() => setBuildAction({ kind: 'none' })}
+        onAnimalDropped={handleAnimalDropped}
+        dropHints={{
+          swim: t.dropSwim,
+          cat_water: t.dropCatWater,
+          drink: t.dropDrink,
+          eat: t.dropEat,
+          vet: t.dropVet,
+          cat_house: t.dropCatHouse,
+          sheep_house: t.dropSheepHouse,
+        }}
       />
 
       {isWebSimulator && (
