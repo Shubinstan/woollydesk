@@ -303,6 +303,32 @@ class FarmSoundEngine {
           return (lap1 * 0.22 + lap2 * 0.18 + r.white() * Math.exp(-t * 16) * 0.05) * 0.85;
         });
         break;
+      case 'kibble':
+        // Crisp dry kibble pellets trickling into a ceramic cat bowl
+        buf = this.makeBuffer(0.36, (t, r) => {
+          let sum = 0;
+          for (let i = 0; i < 6; i++) {
+            const u = t - i * 0.048;
+            if (u > 0) {
+              const f = 1450 + ((i * 317) % 620);
+              sum += Math.sin(u * 2 * Math.PI * f) * Math.exp(-u * 38) * 0.16;
+            }
+          }
+          return sum + r.white() * Math.exp(-t * 8) * 0.06;
+        });
+        break;
+      case 'dizzy': {
+        // Playful whimsical cartoon head-spin harp/flute warble!
+        const dur = 0.68;
+        let ph = 0;
+        buf = this.makeBuffer(dur, (t) => {
+          const f = 560 + Math.sin(t * 2 * Math.PI * 10.5) * 145 + t * 180;
+          ph += f / SR;
+          const env = Math.sin(Math.min(1, t / dur) * Math.PI) * Math.exp(-t * 1.4);
+          return (Math.sin(2 * Math.PI * ph) * 0.24 + Math.sin(4 * Math.PI * ph) * 0.09) * env;
+        });
+        break;
+      }
       case 'splash':
         buf = this.makeBuffer(0.32, (t, r) => {
           const env = Math.min(1, t * 50) * Math.exp(-t * 9);
@@ -610,6 +636,20 @@ class FarmSoundEngine {
     if (now - this.lastSweepTime < 0.16) return;
     this.lastSweepTime = now;
     this.playOneShot('splash', 0.75, 0.92 + Math.random() * 0.16);
+  }
+
+  public pourKibble() {
+    if (!this.toolEnabled) return;
+    this.ensureContext();
+    if (!this.canPlayTool()) return;
+    this.playOneShot('kibble', 0.78, 0.95 + Math.random() * 0.1);
+  }
+
+  public dizzyWobble() {
+    if (!this.ambientEnabled && !this.toolEnabled) return;
+    this.ensureContext();
+    if (!this.canPlayAmbient() && !this.canPlayTool()) return;
+    this.playOneShot('dizzy', 0.72, 0.96 + Math.random() * 0.08);
   }
 }
 

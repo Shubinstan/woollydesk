@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { ACCESSORY_CATALOG } from '../data/catalog';
 import {
+  drawCatFoodBowl,
   drawCatHouseCozy,
   drawCatTreeTower,
+  drawCatWaterBowl,
   drawCollectibleFlower,
   drawContinuousGardenPaths,
   drawFarmBell,
@@ -24,6 +26,8 @@ interface ItemPreviewThumbProps {
   kind:
     | 'custom:waterTrough'
     | 'custom:hayFeeder'
+    | 'custom:catFoodBowl'
+    | 'custom:catWaterBowl'
     | 'custom:farmBell'
     | 'custom:gardenPlot'
     | 'custom:catHouseCozy'
@@ -72,6 +76,10 @@ export const ItemPreviewThumb: React.FC<ItemPreviewThumbProps> = ({ kind, locked
       drawWaterTrough(ctx, W / 2, H - 12, 0.9, 88, false, false);
     } else if (kind === 'custom:hayFeeder') {
       drawHayFeeder(ctx, W / 2, H - 10, 0.9, 14, false);
+    } else if (kind === 'custom:catFoodBowl') {
+      drawCatFoodBowl(ctx, W / 2, H - 14, 1.15, 92, false);
+    } else if (kind === 'custom:catWaterBowl') {
+      drawCatWaterBowl(ctx, W / 2, H - 14, 1.15, 92, false, false, 600);
     } else if (kind === 'custom:farmBell') {
       drawFarmBell(ctx, W / 2 - 4, H - 7, 0.9, 0.16, false);
     } else if (kind === 'custom:gardenPlot') {

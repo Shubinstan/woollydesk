@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ACCESSORY_CATALOG,
+  canSheepWearAccessory,
   COLLECTIBLE_FLOWERS,
   SHEEP_SHOP_PRICES,
   SHOP_ITEMS,
@@ -32,14 +33,21 @@ interface ShopFarmWindowProps {
   onClose: () => void;
   onSellWool: (kind: 'light' | 'dark' | 'all') => void;
   onBuyHay: () => void;
+  onBuyCatFood: () => void;
   onBuyTreat: () => void;
   onBuySeedPacket: () => void;
+  onRefillSheepFood: () => void;
+  onRefillSheepWater: () => void;
+  onRefillCatFood: () => void;
+  onRefillCatWater: () => void;
   onPlantGardenSlot: (plotId: string, slotIdx: number) => void;
   onWaterGardenSlot: (plotId: string, slotIdx: number) => void;
   onHarvestGardenSlot: (plotId: string, slotIdx: number) => void;
   onAdoptSheep: (color: SheepColor) => void;
   onBuySweater: (color: SweaterColor, useWool: boolean) => void;
   onUnlockAccessory: (acc: SheepAccessory, useWool: boolean) => void;
+  onEquipAccessoryOnSheep: (sheepId: string, acc: SheepAccessory | null) => void;
+  onEquipSweaterOnSheep: (sheepId: string, sw: SweaterColor | null) => void;
   onBuyStars: (ukrainian: boolean) => void;
   onPurchaseToInventoryAndPlace: (
     itemId: string,
@@ -65,14 +73,21 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
   onClose,
   onSellWool,
   onBuyHay,
+  onBuyCatFood,
   onBuyTreat,
   onBuySeedPacket,
+  onRefillSheepFood,
+  onRefillSheepWater,
+  onRefillCatFood,
+  onRefillCatWater,
   onPlantGardenSlot,
   onWaterGardenSlot,
   onHarvestGardenSlot,
   onAdoptSheep,
   onBuySweater,
   onUnlockAccessory,
+  onEquipAccessoryOnSheep,
+  onEquipSweaterOnSheep,
   onBuyStars,
   onPurchaseToInventoryAndPlace,
   onPlaceFromInventory,
@@ -223,6 +238,8 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                         item.spriteKey as
                           | 'custom:waterTrough'
                           | 'custom:hayFeeder'
+                          | 'custom:catFoodBowl'
+                          | 'custom:catWaterBowl'
                           | 'custom:farmBell'
                           | 'custom:gardenPlot'
                           | 'custom:catHouseCozy'
@@ -437,30 +454,98 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
               </div>
             </div>
 
-            {/* Farm Cat Companion Card (Melissa!) */}
-            {state.cat && (
-              <div>
-                <h3 style={{ fontFamily: 'var(--display)', margin: '0 0 8px', fontSize: 16 }}>
-                  🐾 {t.catSectionTitle}
-                </h3>
-                <div
-                  className="wd-item-card"
-                  style={{ cursor: 'pointer', gridTemplateColumns: '78px 1fr' }}
-                  onClick={onPetCat}
-                >
-                  <div className="wd-item-thumb">
-                    <ItemPreviewThumb kind="custom:melissaCat" />
+            {/* Farm Cat Companion Card (Melissa + Dedicated Cat Food & Water Refill!) */}
+            {state.cat && (() => {
+              const catFoodObj = state.objects.find((o) => o.itemId === 'catFoodBowl');
+              const catWaterObj = state.objects.find((o) => o.itemId === 'catWaterBowl');
+              const catFoodPct = Math.round(catFoodObj?.supply ?? state.cat.food ?? 85);
+              const catWaterPct = Math.round(catWaterObj?.supply ?? state.cat.water ?? 90);
+              return (
+                <div>
+                  <h3 style={{ fontFamily: 'var(--display)', margin: '0 0 8px', fontSize: 16 }}>
+                    🐾 {t.catSectionTitle}
+                  </h3>
+                  <div
+                    className="wd-item-card"
+                    style={{ gridTemplateColumns: '78px 1fr' }}
+                  >
+                    <div className="wd-item-thumb" style={{ cursor: 'pointer' }} onClick={onPetCat}>
+                      <ItemPreviewThumb kind="custom:melissaCat" />
+                    </div>
+                    <div>
+                      <div className="wd-item-title">{state.cat.name}</div>
+                      <div className="wd-item-desc">{t.catSubtitle}</div>
+                      <div
+                        style={{
+                          display: 'flex',
+                          gap: 10,
+                          fontSize: 11.8,
+                          fontWeight: 800,
+                          marginBottom: 7,
+                        }}
+                      >
+                        <span>🐟 {t.food}: {catFoodPct}%</span>
+                        <span>💧 {t.water}: {catWaterPct}%</span>
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        <button type="button" className="wd-sc-btn primary" onClick={onPetCat}>
+                          ♥ {t.pet}
+                        </button>
+                        <button type="button" className="wd-sc-btn" onClick={onRefillCatFood}>
+                          🐟 {t.refillCatFoodBtn}
+                        </button>
+                        <button type="button" className="wd-sc-btn" onClick={onRefillCatWater}>
+                          💧 {t.refillCatWaterBtn}
+                        </button>
+                      </div>
+                    </div>
                   </div>
+                </div>
+              );
+            })()}
+
+            {/* Dedicated Sheep Feeder & Water Trough Refill Bar */}
+            {(() => {
+              const feederObj = state.objects.find((o) => o.itemId === 'hayFeeder');
+              const troughObj = state.objects.find((o) => o.itemId === 'waterTrough');
+              const feederPct = feederObj
+                ? Math.min(100, Math.round(((feederObj.supply ?? 0) / 20) * 100))
+                : 0;
+              const troughPct = troughObj ? Math.round(troughObj.supply ?? 0) : 0;
+              return (
+                <div
+                  style={{
+                    background: '#FFFFFF',
+                    border: '2px solid var(--ink)',
+                    borderRadius: 15,
+                    padding: '10px 14px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 10,
+                  }}
+                >
                   <div>
-                    <div className="wd-item-title">🐾 {state.cat.name}</div>
-                    <div className="wd-item-desc">{t.catSubtitle}</div>
-                    <button type="button" className="wd-sc-btn primary" onClick={onPetCat}>
-                      ♥ {t.pet}
+                    <div style={{ fontFamily: 'var(--display)', fontWeight: 800, fontSize: 14.5 }}>
+                      🐑 {t.sheepCareTitle}
+                    </div>
+                    <div style={{ display: 'flex', gap: 12, fontSize: 12, fontWeight: 700, marginTop: 3 }}>
+                      <span>🌾 {t.food}: {feederPct}% ({state.hayStored} {t.haySupply.toLowerCase()})</span>
+                      <span>💧 {t.water}: {troughPct}%</span>
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                    <button type="button" className="wd-sc-btn primary" onClick={onRefillSheepFood}>
+                      🌾 {t.refillSheepFoodBtn}
+                    </button>
+                    <button type="button" className="wd-sc-btn" onClick={onRefillSheepWater}>
+                      💧 {t.refillSheepWaterBtn}
                     </button>
                   </div>
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {/* Flock Roster */}
             <div>
@@ -818,6 +903,14 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                 <button
                   type="button"
                   className="wd-sc-btn"
+                  disabled={state.coins < 10}
+                  onClick={onBuyCatFood}
+                >
+                  🐟 {t.buyCatFood} — 🪙10
+                </button>
+                <button
+                  type="button"
+                  className="wd-sc-btn"
                   disabled={state.coins < 14}
                   onClick={onBuyTreat}
                 >
@@ -994,7 +1087,27 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                         </div>
                         <div className="wd-item-foot" style={{ marginTop: 6 }}>
                           {owned ? (
-                            <span className="wd-res-pill">✓ {t.owned}</span>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
+                              {state.sheep
+                                .filter((sh) => canSheepWearAccessory(acc.id, sh.ageYears < 1))
+                                .map((sh) => {
+                                  const wearing = sh.accessory === acc.id;
+                                  return (
+                                    <button
+                                      key={sh.id}
+                                      type="button"
+                                      className={`wd-sc-btn ${wearing ? 'primary' : ''}`}
+                                      style={{ height: 24, fontSize: 11, padding: '0 8px' }}
+                                      onClick={() =>
+                                        onEquipAccessoryOnSheep(sh.id, wearing ? null : acc.id)
+                                      }
+                                    >
+                                      {wearing ? '✓ ' : '👕 '}
+                                      {sh.name}
+                                    </button>
+                                  );
+                                })}
+                            </div>
                           ) : (
                             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                               <button
@@ -1048,7 +1161,27 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                         </div>
                         <div className="wd-item-foot" style={{ marginTop: 6 }}>
                           {owned ? (
-                            <span className="wd-res-pill">✓ {t.owned}</span>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
+                              {state.sheep
+                                .filter((sh) => sh.ageYears >= 1)
+                                .map((sh) => {
+                                  const wearing = sh.sweater === sw.color;
+                                  return (
+                                    <button
+                                      key={sh.id}
+                                      type="button"
+                                      className={`wd-sc-btn ${wearing ? 'primary' : ''}`}
+                                      style={{ height: 24, fontSize: 11, padding: '0 8px' }}
+                                      onClick={() =>
+                                        onEquipSweaterOnSheep(sh.id, wearing ? null : sw.color)
+                                      }
+                                    >
+                                      {wearing ? '✓ ' : '👕 '}
+                                      {sh.name}
+                                    </button>
+                                  );
+                                })}
+                            </div>
                           ) : (
                             <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                               <button

@@ -50,7 +50,8 @@ export type SheepActivity =
   | 'swim'
   | 'homing'
   | 'vet'
-  | 'house_rest';
+  | 'house_rest'
+  | 'dizzy';
 
 export type SheepMishapKind =
   | 'stuck_bush'
@@ -97,6 +98,12 @@ export interface SheepEntity {
   /** Currently resting inside a Sheep House / Barn */
   shelterObjId?: string | null;
   shelterTimer?: number;
+  /** Funny head-spinning dizzy timer when rapidly shaken back-and-forth! */
+  dizzyTimer?: number;
+  /** AI progress watchdog so sheep never stall anywhere */
+  stuckTimer?: number;
+  lastProgressX?: number;
+  lastProgressY?: number;
 
   // Position in normalized desktop coordinates [0..1, 0..1]
   x: number;
@@ -140,6 +147,8 @@ export type CatPose =
   | 'play'
   | 'puffed_flee'
   | 'drink'
+  | 'eat'
+  | 'dizzy'
   | 'house_sleep'
   | 'vet';
 
@@ -157,12 +166,20 @@ export interface CatEntity {
   animFrame: number;
   hopTimer: number;
   purrTimer: number;
+  food?: number;
+  water?: number;
   moodBubble?: string | null;
   moodBubbleTimer: number;
   flowerGiftCooldown: number;
   waypoints?: Array<{ x: number; y: number }>;
   /** Fur puffed up 2x in alarm when dropped in water! */
   puffedTimer?: number;
+  /** Funny head-spinning dizzy timer when rapidly shaken back-and-forth! */
+  dizzyTimer?: number;
+  /** AI progress watchdog so cat never stalls anywhere */
+  stuckTimer?: number;
+  lastProgressX?: number;
+  lastProgressY?: number;
   /** Inside Vet Clinic checkup */
   vetVisitTimer?: number;
   vetClinicId?: string | null;
@@ -370,8 +387,12 @@ export interface FarmState {
   darkWool: number;
   totalWoolCollected: number;
   hayStored: number;
+  catFoodStored?: number;
   herbalTreats: number;
   flowerSeeds: number;
+  /** Rapid bell-ringing speed escalation combo (1..6) */
+  bellCombo?: number;
+  bellBoostTimer?: number;
   unlockedSweaters: SweaterColor[];
   unlockedAccessories?: SheepAccessory[];
   unlockedStars: boolean;

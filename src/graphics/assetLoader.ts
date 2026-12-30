@@ -86,28 +86,15 @@ export function getSheepSprite(
     woolPercent >= 28 &&
     (pose === 'idle' || pose === 'jump' || pose === 'happy')
   ) {
-    if (pose === 'jump') {
+    const swSprite = getSprite(`sweater_${sweater}_${pose}.webp`);
+    if (isReady(swSprite)) {
       return {
-        img: getSprite(`sweater_${sweater}_jump.webp`),
+        img: swSprite,
         syntheticWalkBob: false,
         scaleFactor: 1,
         needsSweaterOverlay: false,
       };
     }
-    if (pose === 'happy') {
-      return {
-        img: getSprite(`sweater_${sweater}_happy.webp`),
-        syntheticWalkBob: false,
-        scaleFactor: 1,
-        needsSweaterOverlay: false,
-      };
-    }
-    return {
-      img: getSprite(`sweater_${sweater}_idle.webp`),
-      syntheticWalkBob: false,
-      scaleFactor: 1,
-      needsSweaterOverlay: false,
-    };
   }
 
   if (woolPercent < 28) {
@@ -161,6 +148,9 @@ export function preloadCoreSprites(activeSeason?: Season) {
       }
     }
     queue.push('sheep_sheared_idle.webp', 'broom.webp', 'shovel.webp', 'shovel_snow.webp');
+    for (const sw of ['red', 'green', 'cream', 'blue', 'mustard', 'pink']) {
+      queue.push(`sweater_${sw}_idle.webp`, `sweater_${sw}_jump.webp`, `sweater_${sw}_happy.webp`);
+    }
 
     let idx = 0;
     const pump = () => {
@@ -962,37 +952,235 @@ export function drawSleepMotes(
   }
 }
 
-function drawCatPorcelainDishes(
+export function drawDizzyStarsHalo(
   ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  scale: number
+  cx: number,
+  cy: number,
+  scale: number,
+  nowMs: number
 ) {
-  // Melissa's own delicate porcelain milk/water saucer & kibble dish (separate from sheep troughs!)
+  // Funny cartoon head-spinning orbit of 3 hand-inked golden 4-point stars + dotted swirl!
+  const rx = 15.5 * scale;
+  const ry = 5.2 * scale;
+  const baseAng = nowMs / 165;
+
   ctx.save();
-  ctx.translate(x, y);
-  ctx.strokeStyle = '#3A2F2A';
+  ctx.translate(cx, cy);
+  ctx.rotate(Math.sin(nowMs / 220) * 0.12);
+
+  // Subtle dashed golden orbit ring
+  ctx.strokeStyle = 'rgba(232, 182, 68, 0.58)';
+  ctx.lineWidth = 1.15 * scale;
+  ctx.setLineDash([3.2 * scale, 3.2 * scale]);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (let i = 0; i < 3; i++) {
+    const ang = baseAng + (i * Math.PI * 2) / 3;
+    const sx = Math.cos(ang) * rx;
+    const sy = Math.sin(ang) * ry;
+    const depthScale = 0.78 + 0.28 * ((Math.sin(ang) + 1) * 0.5);
+    const sr = 4.4 * scale * depthScale;
+
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(nowMs / 240 + i);
+    ctx.globalAlpha = 0.72 + 0.28 * depthScale;
+    ctx.fillStyle = i === 1 ? '#FFF4B8' : '#FAD056';
+    ctx.strokeStyle = '#3A2F2A';
+    ctx.lineWidth = Math.max(0.95, 1.2 * scale);
+    ctx.beginPath();
+    for (let p = 0; p < 8; p++) {
+      const a = (p * Math.PI) / 4;
+      const r = p % 2 === 0 ? sr : sr * 0.42;
+      if (p === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+export function drawCatFoodBowl(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  supply: number,
+  isNight: boolean
+) {
+  // Interactive Ceramic Fish-Kibble Bowl exclusively for Melissa!
+  const pct = Math.max(0, Math.min(1, supply / 100));
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Cozy woven straw-cream oval placemat & shadow
+  ctx.fillStyle = 'rgba(65, 70, 50, 0.2)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2.5 * scale, 21 * scale, 7.5 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = isNight ? '#A89B84' : '#EFE3C8';
+  ctx.strokeStyle = 'rgba(58, 47, 42, 0.55)';
   ctx.lineWidth = Math.max(1, 1.25 * scale);
-  // Water/milk saucer
-  ctx.fillStyle = '#F7F3EA';
   ctx.beginPath();
-  ctx.ellipse(-5.5 * scale, 0, 5.2 * scale, 2.5 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 1 * scale, 19.5 * scale, 6.6 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = '#9BCDE8';
+
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.25, 1.6 * scale);
+  ctx.lineJoin = 'round';
+
+  // Glazed Coral-Terracotta Ceramic Bowl Walls
+  const bw = 27 * scale;
+  const bh = 9.5 * scale;
+  ctx.fillStyle = isNight ? '#B86A62' : '#E88A7E';
   ctx.beginPath();
-  ctx.ellipse(-5.5 * scale, -0.3 * scale, 3.6 * scale, 1.4 * scale, 0, 0, Math.PI * 2);
-  ctx.fill();
-  // Little coral fish-treat bowl
-  ctx.fillStyle = '#E89088';
-  ctx.beginPath();
-  ctx.ellipse(5 * scale, 0.5 * scale, 4.8 * scale, 2.4 * scale, 0, 0, Math.PI * 2);
+  ctx.moveTo(-bw * 0.46, -bh);
+  ctx.lineTo(-bw * 0.52, -1 * scale);
+  ctx.quadraticCurveTo(0, 3.5 * scale, bw * 0.52, -1 * scale);
+  ctx.lineTo(bw * 0.46, -bh);
+  ctx.closePath();
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = '#8C5E3C';
+
+  // Tiny hand-painted cream fish emblem on front of bowl!
+  ctx.fillStyle = '#FFF7EA';
   ctx.beginPath();
-  ctx.ellipse(5 * scale, 0.1 * scale, 3.1 * scale, 1.2 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(-1 * scale, -bh * 0.42, 3.6 * scale, 1.9 * scale, 0, 0, Math.PI * 2);
+  ctx.moveTo(2.4 * scale, -bh * 0.42);
+  ctx.lineTo(4.8 * scale, -bh * 0.62);
+  ctx.lineTo(4.8 * scale, -bh * 0.22);
+  ctx.closePath();
   ctx.fill();
+
+  // Warm cream glazed bowl interior rim
+  ctx.fillStyle = isNight ? '#C8BFA8' : '#FAF2E1';
+  ctx.beginPath();
+  ctx.ellipse(0, -bh, bw * 0.46, 4.2 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Crunchy savory fish-kibble mound inside bowl (scales visibly with supply!)
+  if (pct > 0.05) {
+    const moundK = 0.35 + 0.65 * pct;
+    const moundLift = pct * 2.8 * scale;
+    ctx.fillStyle = '#7D4E32';
+    ctx.beginPath();
+    ctx.ellipse(0, -bh + 0.6 * scale - moundLift * 0.35, bw * 0.38 * moundK, 3.1 * scale * moundK + moundLift * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Individual crunchy kibble nuggets on top
+    ctx.fillStyle = '#9C6543';
+    for (const [kx, ky] of [
+      [-4.5, -0.6],
+      [-1.2, -1.5],
+      [2.4, -1.1],
+      [5.0, -0.3],
+      [0.5, 0.2],
+    ]) {
+      if (Math.abs(kx) > 6 * moundK) continue;
+      ctx.beginPath();
+      ctx.arc(kx * scale, -bh - moundLift * 0.45 + ky * scale, 1.45 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+export function drawCatWaterBowl(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  supply: number,
+  frozen: boolean,
+  isNight: boolean,
+  nowMs: number
+) {
+  // Interactive Sky-Porcelain Fresh Water Dish / Fountain exclusively for Melissa!
+  const pct = Math.max(0, Math.min(1, supply / 100));
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Cozy woven sage-cream placemat & shadow
+  ctx.fillStyle = 'rgba(65, 70, 50, 0.2)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2.5 * scale, 21 * scale, 7.5 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = isNight ? '#8D9E94' : '#DCEAD8';
+  ctx.strokeStyle = 'rgba(58, 47, 42, 0.55)';
+  ctx.lineWidth = Math.max(1, 1.25 * scale);
+  ctx.beginPath();
+  ctx.ellipse(0, 1 * scale, 19.5 * scale, 6.6 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.25, 1.6 * scale);
+  ctx.lineJoin = 'round';
+
+  // Glazed Sky-Porcelain Ceramic Bowl Walls
+  const bw = 27 * scale;
+  const bh = 9.5 * scale;
+  ctx.fillStyle = isNight ? '#6E92AC' : '#9CC5E0';
+  ctx.beginPath();
+  ctx.moveTo(-bw * 0.46, -bh);
+  ctx.lineTo(-bw * 0.52, -1 * scale);
+  ctx.quadraticCurveTo(0, 3.5 * scale, bw * 0.52, -1 * scale);
+  ctx.lineTo(bw * 0.46, -bh);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  // Tiny cream droplet emblem on front of bowl
+  ctx.fillStyle = '#FFFDF7';
+  ctx.beginPath();
+  ctx.arc(0, -bh * 0.36, 2.0 * scale, 0, Math.PI * 2);
+  ctx.moveTo(-1.8 * scale, -bh * 0.4);
+  ctx.lineTo(0, -bh * 0.72);
+  ctx.lineTo(1.8 * scale, -bh * 0.4);
+  ctx.fill();
+
+  // Porcelain inner rim
+  ctx.fillStyle = isNight ? '#CFD8E2' : '#F8FCFF';
+  ctx.beginPath();
+  ctx.ellipse(0, -bh, bw * 0.46, 4.2 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Shimmering crystal water level inside bowl!
+  if (pct > 0.05) {
+    const wk = 0.42 + 0.58 * pct;
+    ctx.fillStyle = frozen
+      ? '#DCECF8'
+      : isNight
+      ? '#5C92BA'
+      : '#7CC0EA';
+    ctx.beginPath();
+    ctx.ellipse(0, -bh + (1 - pct) * 1.4 * scale, bw * 0.41 * wk, 3.3 * scale * wk, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (!frozen) {
+      const rip = 0.3 + 0.55 * ((nowMs / 1200) % 1);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+      ctx.lineWidth = 1 * scale;
+      ctx.beginPath();
+      ctx.ellipse(0, -bh + (1 - pct) * 1.4 * scale, bw * 0.34 * wk * rip, 2.5 * scale * wk * rip, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
   ctx.restore();
 }
 
@@ -1221,9 +1409,6 @@ export function drawCatHouseCozy(
   ctx.fill();
   ctx.stroke();
 
-  // Melissa's own porcelain dishes right beside her cabin porch!
-  drawCatPorcelainDishes(ctx, -w * 0.34, 2.5 * scale, scale);
-
   if (occupiedByCat) {
     const ph = (nowMs / 1700) % 1;
     drawTinyHeartShape(
@@ -1368,9 +1553,6 @@ export function drawCatTreeTower(
     ctx.stroke();
     ctx.restore();
   }
-
-  // Melissa's porcelain saucer beside the tower base
-  drawCatPorcelainDishes(ctx, -w * 0.32, 3 * scale, scale * 0.92);
 
   ctx.restore();
 }
@@ -1696,7 +1878,8 @@ export function drawCustomKnittedSweater(
   sweater: SweaterColor,
   baseW: number,
   baseH: number,
-  isSheared = false
+  isSheared = false,
+  isSleeping = false
 ) {
   const palette: Record<SweaterColor, { main: string; trim: string }> = {
     red: { main: '#BC4A3E', trim: '#F6ECD4' },
@@ -1709,11 +1892,12 @@ export function drawCustomKnittedSweater(
   const col = palette[sweater];
   const uScale = baseW / 96;
 
-  // Measured torso UV from sweater_red_idle.webp (u: 0.28..0.64, v: 0.31..0.69)
+  // Measured torso UV from sweater_red_idle.webp (adjusted down smoothly when curled up sleeping)
+  const sleepDrop = isSleeping ? 0.085 : 0;
   const leftX = ((isSheared ? 0.295 : 0.282) - 0.48) * baseW;
   const rightX = ((isSheared ? 0.605 : 0.635) - 0.48) * baseW;
-  const topY = ((isSheared ? 0.365 : 0.315) - 0.9) * baseH;
-  const botY = ((isSheared ? 0.665 : 0.685) - 0.9) * baseH;
+  const topY = ((isSheared ? 0.365 : 0.315) + sleepDrop - 0.9) * baseH;
+  const botY = ((isSheared ? 0.665 : 0.685) + sleepDrop * 0.7 - 0.9) * baseH;
   const swW = rightX - leftX;
   const swH = botY - topY;
 
@@ -2094,7 +2278,56 @@ export interface SheepOutfitPoseOpts {
   isLamb?: boolean;
   isSheared?: boolean;
   isGrazing?: boolean;
+  isSleeping?: boolean;
   nowMs?: number;
+}
+
+export function drawSheepDizzySwirlEye(
+  ctx: CanvasRenderingContext2D,
+  baseW: number,
+  baseH: number,
+  isLamb: boolean,
+  isSheared: boolean,
+  isGrazing: boolean,
+  nowMs: number
+) {
+  const u = (baseW / 96) * (isLamb ? 0.76 : 1);
+  let eyeU = 0.77;
+  let eyeV = 0.365;
+  if (isLamb) {
+    eyeU = isGrazing ? 0.7 : 0.66;
+    eyeV = isGrazing ? 0.66 : 0.49;
+  } else if (isSheared) {
+    eyeU = 0.695;
+    eyeV = 0.395;
+  } else if (isGrazing) {
+    eyeU = 0.81;
+    eyeV = 0.585;
+  }
+  const ex = (eyeU - 0.48) * baseW;
+  const ey = (eyeV - 0.9) * baseH;
+
+  ctx.save();
+  ctx.translate(ex, ey);
+  ctx.fillStyle = '#FFFDF7';
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(0.9, 1.15 * u);
+  ctx.beginPath();
+  ctx.arc(0, 0, 3.6 * u, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.rotate(nowMs / 85);
+  ctx.beginPath();
+  for (let a = 0; a <= Math.PI * 3.1; a += 0.35) {
+    const r = (a / (Math.PI * 3.1)) * 2.9 * u;
+    const px = Math.cos(a) * r;
+    const py = Math.sin(a) * r;
+    if (a === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.stroke();
+  ctx.restore();
 }
 
 export function drawSheepAccessory(
@@ -2108,6 +2341,7 @@ export function drawSheepAccessory(
   const isLamb = Boolean(opts?.isLamb);
   const isSheared = Boolean(opts?.isSheared);
   const isGrazing = Boolean(opts?.isGrazing);
+  const isSleeping = Boolean(opts?.isSleeping);
   const nowMs = opts?.nowMs ?? 0;
 
   // Exact measured UV anchors from raw sheep_*.webp & sheep_lamb_*.webp sprites!
@@ -2123,7 +2357,17 @@ export function drawSheepAccessory(
   let headRot = 0;
 
   if (isLamb) {
-    if (isGrazing) {
+    if (isSleeping) {
+      crownU = 0.63;
+      crownV = 0.555;
+      earU = 0.58;
+      earV = 0.585;
+      neckU = 0.585;
+      neckV = 0.65;
+      headRot = 0.16;
+      backU = 0.45;
+      backV = 0.61;
+    } else if (isGrazing) {
       crownU = 0.682;
       crownV = 0.618;
       earU = 0.625;
@@ -2131,6 +2375,8 @@ export function drawSheepAccessory(
       neckU = 0.605;
       neckV = 0.665;
       headRot = 0.34;
+      backU = 0.45;
+      backV = 0.555;
     } else {
       crownU = 0.635;
       crownV = 0.432;
@@ -2138,9 +2384,19 @@ export function drawSheepAccessory(
       earV = 0.472;
       neckU = 0.595;
       neckV = 0.575;
+      backU = 0.45;
+      backV = 0.555;
     }
-    backU = 0.45;
+  } else if (isSleeping) {
+    crownU = 0.715;
+    crownV = 0.435;
+    earU = 0.655;
+    earV = 0.478;
+    neckU = 0.648;
+    neckV = 0.565;
+    backU = 0.46;
     backV = 0.555;
+    headRot = 0.15;
   } else if (isSheared) {
     crownU = 0.662;
     crownV = 0.312;
@@ -2452,7 +2708,8 @@ export function drawMelissaCat(
   nowMs: number,
   isLifted: boolean,
   tiltAngle: number,
-  hasBandage = false
+  hasBandage = false,
+  isDizzy = false
 ) {
   ctx.save();
   ctx.translate(cx, cy);
@@ -2467,6 +2724,8 @@ export function drawMelissaCat(
 
   if (isLifted) {
     ctx.rotate(tiltAngle);
+  } else if (isDizzy || pose === 'dizzy') {
+    ctx.rotate(Math.sin(nowMs / 105) * 0.14);
   }
   if (dir < 0) {
     ctx.scale(-1, 1);
@@ -2740,9 +2999,12 @@ export function drawMelissaCat(
     ctx.stroke();
   }
 
-  // Chubby Plush Scottish Fold Head
-  const hx = 10.5 * scale;
-  const hy = -20.5 * scale;
+  // Chubby Plush Scottish Fold Head (dips rhythmically when eating/drinking, wobbles when dizzy!)
+  const isFeedingCat = !isLifted && (pose === 'eat' || pose === 'drink');
+  const feedDip = isFeedingCat ? 4.2 * scale + Math.sin(nowMs / 135) * 2.0 * scale : 0;
+  const dizzyHeadX = isDizzy || pose === 'dizzy' ? Math.sin(nowMs / 90) * 2.4 * scale : 0;
+  const hx = 10.5 * scale + (isFeedingCat ? 2.2 * scale : 0) + dizzyHeadX;
+  const hy = -20.5 * scale + feedDip;
   ctx.fillStyle = furMain;
   ctx.beginPath();
   ctx.ellipse(hx, hy, 12.2 * scale, 10.6 * scale, 0, 0, Math.PI * 2);
@@ -2773,13 +3035,39 @@ export function drawMelissaCat(
   ctx.fill();
   ctx.stroke();
 
-  // Big Expressive Round Yellow-Green Owl Eyes (blinking gently every ~4.5s)
+  // Big Expressive Round Yellow-Green Owl Eyes (with spinning spiral coils when dizzy!)
   const blinkCycle = (nowMs % 4600) / 4600;
-  const isBlinking = !isLifted && blinkCycle > 0.96;
+  const isBlinking = !isLifted && !isDizzy && pose !== 'dizzy' && (blinkCycle > 0.96 || pose === 'eat');
 
+  let eyeIdx = 0;
   for (const ex of [hx - 4.2 * scale, hx + 4.8 * scale]) {
     const ey = hy - 1 * scale;
-    if (isBlinking) {
+    if (isDizzy || pose === 'dizzy') {
+      ctx.fillStyle = eyeGold;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 3.55 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1.05 * scale;
+      ctx.stroke();
+
+      // Rotating cartoon spiral inside each golden eye!
+      ctx.save();
+      ctx.translate(ex, ey);
+      ctx.rotate((eyeIdx === 0 ? 1 : -1) * (nowMs / 80));
+      ctx.strokeStyle = '#0B0A0C';
+      ctx.lineWidth = Math.max(0.95, 1.15 * scale);
+      ctx.beginPath();
+      for (let a = 0; a <= Math.PI * 3.1; a += 0.35) {
+        const r = (a / (Math.PI * 3.1)) * 2.9 * scale;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (a === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    } else if (isBlinking) {
       ctx.strokeStyle = eyeGold;
       ctx.lineWidth = 1.6 * scale;
       ctx.beginPath();
@@ -2807,6 +3095,7 @@ export function drawMelissaCat(
       ctx.arc(ex - 0.95 * scale, ey - 1.1 * scale, 0.85 * scale, 0, Math.PI * 2);
       ctx.fill();
     }
+    eyeIdx++;
   }
 
   // Tiny button nose
@@ -2817,13 +3106,27 @@ export function drawMelissaCat(
   ctx.ellipse(nx, ny, 1.7 * scale, 1.2 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Photo #1 Tiny Pink Tongue "Blep" (when in blep pose, play pose, or lifted!)
-  if (pose === 'blep' || isLifted) {
+  // Photo #1 Tiny Pink Tongue "Blep" (or rhythmic lapping tongue when drinking, or crooked blep when dizzy!)
+  const showTongue =
+    pose === 'blep' ||
+    isLifted ||
+    isDizzy ||
+    pose === 'dizzy' ||
+    (pose === 'drink' && Math.sin(nowMs / 85) > -0.2);
+  if (showTongue) {
+    const tongueDrop = pose === 'drink' ? 1.8 * scale : 0;
+    const tongueSkew = isDizzy || pose === 'dizzy' ? 1.6 * scale : 0;
     ctx.fillStyle = tonguePink;
     ctx.strokeStyle = ink;
     ctx.lineWidth = 0.9 * scale;
     ctx.beginPath();
-    ctx.roundRect(nx - 1.8 * scale, ny + 1.5 * scale, 3.6 * scale, 3.4 * scale, [0.5, 0.5, 2 * scale, 2 * scale]);
+    ctx.roundRect(
+      nx - 1.8 * scale + tongueSkew,
+      ny + 1.5 * scale,
+      3.6 * scale,
+      3.4 * scale + tongueDrop,
+      [0.5, 0.5, 2 * scale, 2 * scale]
+    );
     ctx.fill();
     ctx.stroke();
   }

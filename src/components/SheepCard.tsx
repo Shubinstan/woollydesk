@@ -18,6 +18,7 @@ interface SheepCardProps {
   onShear: () => void;
   onSelectSweater: (sweater: SweaterColor | null) => void;
   onSelectAccessory: (accessory: SheepAccessory | null) => void;
+  onClearOutfit: () => void;
   onOpenWardrobeShop: () => void;
   onGiveTreat: () => void;
   onRename: (newName: string) => void;
@@ -46,6 +47,7 @@ export const SheepCard: React.FC<SheepCardProps> = ({
   onShear,
   onSelectSweater,
   onSelectAccessory,
+  onClearOutfit,
   onOpenWardrobeShop,
   onGiveTreat,
   onRename,
@@ -148,7 +150,7 @@ export const SheepCard: React.FC<SheepCardProps> = ({
         {personalityLabel}
         {immortal ? ` · ${t.eternalBadge}` : ''}
       </div>
-      {(sheep.motherName || partner || sheep.accessory || hasBandage) && (
+      {(sheep.motherName || partner || sheep.accessory || sheep.sweater || hasBandage) && (
         <div className="wd-sc-sub">
           {sheep.motherName ? `${t.mother}: ${sheep.motherName}` : ''}
           {sheep.motherName && partner ? ' · ' : ''}
@@ -359,10 +361,7 @@ export const SheepCard: React.FC<SheepCardProps> = ({
                     padding: '2px 9px',
                     whiteSpace: 'nowrap',
                   }}
-                  onClick={() => {
-                    onSelectAccessory(null);
-                    onSelectSweater(null);
-                  }}
+                  onClick={onClearOutfit}
                 >
                   ✕ {t.outfitTakeOff}
                 </button>
@@ -385,6 +384,23 @@ export const SheepCard: React.FC<SheepCardProps> = ({
           </div>
 
           <div className="wd-sc-wardrobe-grid">
+            <button
+              type="button"
+              className={`wd-sc-outfit-tile ${!hasAnyOutfit ? 'active' : ''}`}
+              onClick={onClearOutfit}
+            >
+              <img
+                src={
+                  isLamb
+                    ? './assets/sheep_lamb_idle.webp'
+                    : `./assets/sheep_${sheep.color}_idle.webp`
+                }
+                alt={t.outfitTakeOff}
+                style={{ width: 54, height: 42, objectFit: 'contain' }}
+              />
+              <span>✕ {t.outfitTakeOff}</span>
+            </button>
+
             {validAccessories.map((acc) => {
               const active = sheep.accessory === acc;
               return (

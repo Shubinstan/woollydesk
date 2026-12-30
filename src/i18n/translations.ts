@@ -128,6 +128,13 @@ export interface TranslationDict {
   ageTagAdult: string;
   ageTagBoth: string;
   cantPlaceOverlap: string;
+  sheepCareTitle: string;
+  refillSheepFoodBtn: string;
+  refillSheepWaterBtn: string;
+  refillCatFoodBtn: string;
+  refillCatWaterBtn: string;
+  buyCatFood: string;
+  equipOnSheepBtn: string;
 
   // Personalities
   p_playful: string;
@@ -318,7 +325,9 @@ export interface TranslationDict {
 
 const ITEMS_EN: Record<string, { name: string; desc: string }> = {
   waterTrough: { name: 'Water Trough', desc: 'Fresh water for your flock. Rain refills it automatically.' },
-  hayFeeder: { name: 'Hay Feeder', desc: 'Holds fragrant hay for hungry sheep, especially in winter.' },
+  hayFeeder: { name: 'Hay Feeder', desc: 'Holds fragrant hay for hungry sheep. Click anytime to top up hay!' },
+  catFoodBowl: { name: 'Cat Food Dish', desc: 'Ceramic fish-kibble bowl exclusively for your cat. Click anytime to add kibble!' },
+  catWaterBowl: { name: 'Cat Water Fountain', desc: 'Porcelain fresh water dish exclusively for your cat. Click anytime to pour fresh water!' },
   farmBell: { name: 'Pasture Bell', desc: 'Ring it to gently call all roaming sheep home to the pen.' },
   gardenPlot: { name: 'Flower Garden Bed', desc: 'A raised wooden planter with 3 soil slots to grow collectible blooms.' },
   catHouseCozy: { name: 'Cozy Cat Cabin', desc: 'Warm wooden kitty house with a berry cushion & feather toy. Drag your cat here to curl up and purr!' },
@@ -357,7 +366,9 @@ const ITEMS_EN: Record<string, { name: string; desc: string }> = {
 
 const ITEMS_UK: Record<string, { name: string; desc: string }> = {
   waterTrough: { name: 'Напувалка', desc: 'Свіжа вода для отари. Дощ наповнює її автоматично.' },
-  hayFeeder: { name: 'Годівниця для сіна', desc: 'Зберігає запашне сіно для овечок, особливо взимку.' },
+  hayFeeder: { name: 'Годівниця для сіна', desc: 'Запашне сіно для овечок. Клацніть у будь-який момент, щоб підсипати корм!' },
+  catFoodBowl: { name: 'Мисочка з кормом для киці', desc: 'Керамічна мисочка зі смачним кормом спеціально для киці. Клацніть, щоб підсипати корм!' },
+  catWaterBowl: { name: 'Поїлка з водичкою для киці', desc: 'Порцелянова мисочка зі свіжою водичкою спеціально для киці. Клацніть, щоб долити води!' },
   farmBell: { name: 'Пастуший дзвіночок', desc: 'Подзвоніть, щоб лагідно покликати всіх овечок до загону.' },
   gardenPlot: { name: 'Садова клумба', desc: 'Дерев’яна грядка на 3 лунки для вирощування колекційних квітів.' },
   catHouseCozy: { name: 'Затишний будиночок для киці', desc: 'Тепла дерев’яна хатинка з м’якою подушкою та пір’їнкою. Перенесіть сюди кицю, щоб вона згорнулася клубочком і муркотіла!' },
@@ -396,7 +407,9 @@ const ITEMS_UK: Record<string, { name: string; desc: string }> = {
 
 const ITEMS_PL: Record<string, { name: string; desc: string }> = {
   waterTrough: { name: 'Poidło', desc: 'Świeża woda dla stada. Deszcz napełnia je automatycznie.' },
-  hayFeeder: { name: 'Paśnik na siano', desc: 'Mieści pachnące siano dla owiec, szczególnie zimą.' },
+  hayFeeder: { name: 'Paśnik na siano', desc: 'Pachnące siano dla owiec. Kliknij w każdej chwili, aby dosypać siana!' },
+  catFoodBowl: { name: 'Miseczka z karmą dla kotki', desc: 'Ceramiczna miseczka z chrupiącą karmą wyłącznie dla kotki. Kliknij, aby dosypać karmy!' },
+  catWaterBowl: { name: 'Poidełko z wodą dla kotki', desc: 'Porcelanowa miseczka ze świeżą wodą wyłącznie dla kotki. Kliknij, aby dolać wody!' },
   farmBell: { name: 'Dzwonek pasterski', desc: 'Zadzwoń, aby łagodnie zawołać wszystkie owieczki do zagrody.' },
   gardenPlot: { name: 'Grządka kwiatowa', desc: 'Drewniana rabata z 3 miejscami do uprawy rzadkich kwiatów.' },
   catHouseCozy: { name: 'Przytulny domek dla kotki', desc: 'Ciepła drewniana budka z poduszką i piórkiem. Przenieś tu kotkę, aby zwinęła się w kłębek i mruczała!' },
@@ -727,6 +740,13 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     ageTagAdult: 'Adults',
     ageTagBoth: 'All ages',
     cantPlaceOverlap: 'Choose an open spot away from other buildings, fences, or water.',
+    sheepCareTitle: 'Sheep Feeder & Water Trough',
+    refillSheepFoodBtn: 'Add Sheep Hay',
+    refillSheepWaterBtn: 'Pour Sheep Water',
+    refillCatFoodBtn: 'Add Cat Food',
+    refillCatWaterBtn: 'Pour Cat Water',
+    buyCatFood: 'Cat Kibble Pack (+8)',
+    equipOnSheepBtn: 'Put on',
 
     p_playful: 'Playful',
     p_shy: 'Shy',
@@ -1041,6 +1061,13 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     ageTagAdult: 'Для дорослих',
     ageTagBoth: 'Для всіх',
     cantPlaceOverlap: 'Оберіть вільне місце подалі від інших споруд, паркану чи води.',
+    sheepCareTitle: 'Годівниця та поїлка овечок',
+    refillSheepFoodBtn: 'Підсипати корм овечкам',
+    refillSheepWaterBtn: 'Налити воду овечкам',
+    refillCatFoodBtn: 'Підсипати корм киці',
+    refillCatWaterBtn: 'Налити воду киці',
+    buyCatFood: 'Корм для киці (+8)',
+    equipOnSheepBtn: 'Одягнути',
 
     p_playful: 'Грайлива',
     p_shy: 'Сором’язлива',
@@ -1355,6 +1382,13 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     ageTagAdult: 'Dla dorosłych',
     ageTagBoth: 'Dla wszystkich',
     cantPlaceOverlap: 'Wybierz wolne miejsce z dala od innych budynków, płotu lub wody.',
+    sheepCareTitle: 'Paśnik i poidło owieczek',
+    refillSheepFoodBtn: 'Dosyp siana owieczkom',
+    refillSheepWaterBtn: 'Dolej wody owieczkom',
+    refillCatFoodBtn: 'Dosyp karmy kotce',
+    refillCatWaterBtn: 'Dolej wody kotce',
+    buyCatFood: 'Karma dla kotki (+8)',
+    equipOnSheepBtn: 'Załóż',
 
     p_playful: 'Rozbrykana',
     p_shy: 'Nieśmiała',

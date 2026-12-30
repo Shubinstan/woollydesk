@@ -4,11 +4,14 @@ import { nativeBridge } from '../bridge/nativeBridge';
 import { getObjectFootprint, isSheepHouseItem, SHOP_ITEMS } from '../data/catalog';
 import {
   drawAfterRainRainbow,
+  drawCatFoodBowl,
   drawCatHouseCozy,
   drawCatTreeTower,
+  drawCatWaterBowl,
   drawCollectibleFlower,
   drawContinuousGardenPaths,
   drawCustomKnittedSweater,
+  drawDizzyStarsHalo,
   drawFarmBell,
   drawFenceSegment,
   drawGardenPlot,
@@ -19,6 +22,7 @@ import {
   drawRainPuddle,
   drawSheepAccessory,
   drawSheepBandage,
+  drawSheepDizzySwirlEye,
   drawSheepHouseAlpine,
   drawSheepHouseStraw,
   drawSheepMishapOverlay,
@@ -234,6 +238,10 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       id: string;
       active: boolean;
       tilt: number;
+      lastSignX: number;
+      shakeScore: number;
+      lastShakeMs: number;
+      dizzyTriggered: boolean;
     } | null;
     autoSweepKind: 'leaves' | 'snow' | 'puddle' | null;
   }>({
@@ -453,10 +461,19 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         for (const obj of sortedObjs) {
           const cat = SHOP_ITEMS.find((i) => i.id === obj.itemId);
           if (!cat) continue;
-          const ow = Math.max(obj.itemId === 'farmBell' ? 48 : 40, cat.widthRatio * W);
+          const ow = Math.max(
+            obj.itemId === 'farmBell'
+              ? 48
+              : obj.itemId === 'catFoodBowl' || obj.itemId === 'catWaterBowl'
+              ? 44
+              : 40,
+            cat.widthRatio * W
+          );
           const oh =
             obj.itemId === 'gardenPlot'
               ? ow * 0.54
+              : obj.itemId === 'catFoodBowl' || obj.itemId === 'catWaterBowl'
+              ? ow * 0.52
               : obj.itemId === 'farmBell'
               ? ow * 1.12
               : ow * 0.95;
@@ -592,18 +609,23 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         checkWeather === 'rain' || checkWeather === 'storm' || checkWeather === 'snow';
 
       const hasActiveMotion =
-        st.sheep.some(
-          (s) =>
-            s.activity === 'walk' ||
-            s.activity === 'homing' ||
-            s.activity === 'zoomies' ||
-            s.activity === 'tag' ||
-            s.activity === 'swim' ||
-            s.hopTimer > 0
-        ) ||
-        st.cat?.pose === 'walk' ||
-        st.cat?.pose === 'puffed_flee' ||
-        st.cat?.pose === 'play';
+          st.sheep.some(
+            (s) =>
+              s.activity === 'walk' ||
+              s.activity === 'homing' ||
+              s.activity === 'zoomies' ||
+              s.activity === 'tag' ||
+              s.activity === 'swim' ||
+              s.activity === 'dizzy' ||
+              (s.dizzyTimer ?? 0) > 0 ||
+              s.hopTimer > 0
+          ) ||
+          st.cat?.pose === 'walk' ||
+          st.cat?.pose === 'puffed_flee' ||
+          st.cat?.pose === 'play' ||
+          st.cat?.pose === 'dizzy' ||
+          st.cat?.pose === 'eat' ||
+          st.cat?.pose === 'drink';
 
       const targetIntervalMs = st.paused
         ? 500
@@ -867,6 +889,23 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 drawHayFeeder(ctx, ox, oy, unitScale * (1 + bounce), obj.supply ?? 10, isNight);
                 return;
               }
+              if (obj.itemId === 'catFoodBowl') {
+                drawCatFoodBowl(ctx, ox, oy, unitScale * (1 + bounce), obj.supply ?? 85, isNight);
+                return;
+              }
+              if (obj.itemId === 'catWaterBowl') {
+                drawCatWaterBowl(
+                  ctx,
+                  ox,
+                  oy,
+                  unitScale * (1 + bounce),
+                  obj.supply ?? 90,
+                  !!obj.frozen,
+                  isNight,
+                  nowMs
+                );
+                return;
+              }
               if (obj.itemId === 'farmBell') {
                 const bellSwing =
                   animRem > 0 ? Math.sin((animRem / 1100) * Math.PI * 7) * 0.45 : 0;
@@ -1086,7 +1125,13 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           drawables.push({
             y: isCatLifted ? H + 50 : cy,
             draw: () => {
-              const cx = cat.x * W;
+              const isCatDizzy =
+                (cat.dizzyTimer ?? 0) > 0 || Boolean(isCatLifted && carried?.dizzyTriggered);
+              const catWobbleX =
+                !st.paused && !isCatLifted && isCatDizzy
+                  ? Math.sin(nowMs / 130) * 4.2 * unitScale
+                  : 0;
+              const cx = cat.x * W + catWobbleX;
               const liftY = isCatLifted
                 ? 24 * unitScale
                 : cat.hopTimer > 0
@@ -1102,18 +1147,57 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 ctx.restore();
               }
 
+              // Cute eating crumbs & lapping water droplets at Melissa's muzzle!
+              if (!st.paused && !isCatLifted && cat.pose === 'drink' && Math.random() < 0.14) {
+                spawnParticle({
+                  kind: 'drop',
+                  x: cx + cat.dir * 16 * unitScale,
+                  y: cy - 6 * unitScale,
+                  vx: cat.dir * (8 + Math.random() * 14),
+                  vy: -28 - Math.random() * 20,
+                  rot: 0,
+                  vrot: 0,
+                  life: 0.38,
+                  variant: 0,
+                });
+              } else if (!st.paused && !isCatLifted && cat.pose === 'eat' && Math.random() < 0.13) {
+                spawnParticle({
+                  kind: 'petal',
+                  x: cx + cat.dir * 16 * unitScale,
+                  y: cy - 6 * unitScale,
+                  vx: cat.dir * (7 + Math.random() * 14),
+                  vy: -24 - Math.random() * 18,
+                  rot: Math.random() * 3,
+                  vrot: 5,
+                  life: 0.4,
+                  variant: 0,
+                  color: '#8C583A',
+                });
+              }
+
               drawMelissaCat(
                 ctx,
                 cx,
                 cy - liftY,
                 unitScale * 1.05,
                 cat.dir,
-                cat.pose === 'drink' ? 'loaf' : cat.pose,
+                cat.pose,
                 nowMs,
                 isCatLifted,
                 isCatLifted ? carried?.tilt ?? 0 : 0,
-                (cat.bandageTimer ?? 0) > 0
+                (cat.bandageTimer ?? 0) > 0,
+                isCatDizzy
               );
+
+              if (isCatDizzy) {
+                drawDizzyStarsHalo(
+                  ctx,
+                  cx + cat.dir * 8 * unitScale,
+                  cy - liftY - 33 * unitScale,
+                  unitScale * 0.9,
+                  nowMs
+                );
+              }
 
               if (!isCatLifted && cat.pose === 'sleep') {
                 drawSleepMotes(ctx, cx + cat.dir * 8 * unitScale, cy - 28 * unitScale, unitScale * 0.88, nowMs);
@@ -1195,13 +1279,20 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
 
               const isSheared = !isLamb && sh.wool < 28;
               const isGrazing = pose === 'graze0' || pose === 'graze1';
+              const isSleeping = !isLifted && sh.activity === 'sleep';
               const isDrinking = !isLifted && sh.activity === 'drink';
               const isEating = !isLifted && sh.activity === 'graze';
+              const isSheepDizzy =
+                (sh.dizzyTimer ?? 0) > 0 || Boolean(isLifted && carried?.dizzyTriggered);
               const needsHelp = sh.food < 18 || sh.water < 18 || sh.health < 45;
 
               const baseW = 0.072 * W * depth * scaleFactor;
               const baseH = (baseW * img.naturalHeight) / img.naturalWidth;
               const sx = sh.x * W;
+              const dizzySwayX =
+                !st.paused && !isLifted && isSheepDizzy
+                  ? Math.sin(nowMs / 135) * 4.6 * unitScale
+                  : 0;
               const mishapWiggle =
                 !st.paused && !isLifted && sh.mishap
                   ? Math.sin(nowMs / 90) *
@@ -1211,7 +1302,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               const shakeX =
                 (!st.paused && !isLifted && (sh.shakeTimer ?? 0) > 0
                   ? Math.sin(nowMs / 28) * 3.4 * unitScale
-                  : 0) + mishapWiggle;
+                  : 0) +
+                mishapWiggle +
+                dizzySwayX;
               const liftOffset = isLifted
                 ? (26 + Math.sin(nowMs / 130) * 2.5) * unitScale
                 : sh.hopTimer > 0
@@ -1387,6 +1480,8 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               ctx.translate(sx + shakeX, sy - liftOffset + (isSwimming ? 6 * unitScale + swimBob : 0));
               if (isLifted && carried) {
                 ctx.rotate(carried.tilt);
+              } else if (!st.paused && isSheepDizzy) {
+                ctx.rotate(Math.sin(nowMs / 108) * 0.13);
               }
               if (sh.dir < 0) ctx.scale(-1, 1);
               if (feedPitch !== 0) ctx.rotate(feedPitch);
@@ -1405,9 +1500,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
 
               ctx.drawImage(img, -baseW * 0.48, -baseH * 0.9, baseW, baseH);
 
-              // Custom Fair-Isle knitted sweater overlay for colored/walking/grazing adult sheep!
+              // Custom Fair-Isle knitted sweater overlay for colored/walking/grazing/sleeping adult sheep!
               if (needsSweaterOverlay && sh.sweater && !isLamb) {
-                drawCustomKnittedSweater(ctx, sh.sweater, baseW, baseH, isSheared);
+                drawCustomKnittedSweater(ctx, sh.sweater, baseW, baseH, isSheared, isSleeping);
               }
 
               // Draw Cute White Vet Bandage if recently checked by the Vet!
@@ -1415,14 +1510,20 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 drawSheepBandage(ctx, baseW, baseH, unitScale * depth, isLamb, isSheared);
               }
 
-              // Draw Pixel-Accurate Age-Fitted Wearable Outfit / Accessory directly on the sheep!
-              if (sh.accessory && sh.activity !== 'sleep') {
+              // Draw Pixel-Accurate Age-Fitted Wearable Outfit / Accessory in ALL poses (including sleeping!)
+              if (sh.accessory) {
                 drawSheepAccessory(ctx, sh.accessory, baseW, baseH, unitScale * depth, {
                   isLamb,
                   isSheared,
                   isGrazing,
+                  isSleeping,
                   nowMs,
                 });
+              }
+
+              // Draw funny spinning spiral eye when dizzy from rapid shaking!
+              if (isSheepDizzy) {
+                drawSheepDizzySwirlEye(ctx, baseW, baseH, isLamb, isSheared, isGrazing, nowMs);
               }
 
               // Draw Cozy Mishap Visual Overlay (burrs, bush twigs, mud drops, sniffle)
@@ -1430,6 +1531,16 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 drawSheepMishapOverlay(ctx, sh.mishap, baseW, baseH, unitScale * depth, nowMs);
               }
               ctx.restore();
+
+              if (isSheepDizzy) {
+                drawDizzyStarsHalo(
+                  ctx,
+                  sx + shakeX + sh.dir * baseW * (isLamb ? 0.14 : 0.22),
+                  sy - liftOffset - baseH * (isLamb ? 0.56 : 0.7),
+                  unitScale * depth * (isLamb ? 0.85 : 1),
+                  nowMs
+                );
+              }
 
               if (isSwimming) {
                 ctx.save();
@@ -1657,6 +1768,10 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 drawWaterTrough(ctx, gx, gy, unitScale, 80, false, false);
               } else if (curBuild.itemId === 'hayFeeder') {
                 drawHayFeeder(ctx, gx, gy, unitScale, 12, false);
+              } else if (curBuild.itemId === 'catFoodBowl') {
+                drawCatFoodBowl(ctx, gx, gy, unitScale, 90, false);
+              } else if (curBuild.itemId === 'catWaterBowl') {
+                drawCatWaterBowl(ctx, gx, gy, unitScale, 90, false, false, nowMs);
               } else if (curBuild.itemId === 'farmBell') {
                 drawFarmBell(ctx, gx, gy, unitScale, 0, false);
               } else if (curBuild.itemId === 'gardenPlot') {
@@ -2348,9 +2463,26 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           }
         }
         if (ptr.carriedAnimal.active) {
-          ptr.carriedAnimal.tilt = Math.max(-0.38, Math.min(0.38, ptr.carriedAnimal.tilt + dx * 0.012));
+          ptr.carriedAnimal.tilt = Math.max(-0.42, Math.min(0.42, ptr.carriedAnimal.tilt + dx * 0.013));
           const nx = Math.min(0.86, Math.max(0.14, x / W));
           const ny = Math.min(0.93, Math.max(0.24, (y + 16) / H));
+
+          // Detect rapid back-and-forth shaking -> funny head-spinning dizzy animation!
+          const elapsedSec = Math.min(0.25, Math.max(0.004, (now - ptr.carriedAnimal.lastShakeMs) / 1000));
+          ptr.carriedAnimal.lastShakeMs = now;
+          ptr.carriedAnimal.shakeScore = Math.max(0, ptr.carriedAnimal.shakeScore - elapsedSec * 1.85);
+          if (Math.abs(dx) >= 4.5) {
+            const curSign = dx > 0 ? 1 : -1;
+            if (ptr.carriedAnimal.lastSignX !== 0 && curSign !== ptr.carriedAnimal.lastSignX) {
+              ptr.carriedAnimal.shakeScore += Math.min(2.1, 0.78 + Math.abs(dx) / 13);
+            }
+            ptr.carriedAnimal.lastSignX = curSign;
+          }
+          const becameDizzy = ptr.carriedAnimal.shakeScore >= 3.5;
+          if (becameDizzy && !ptr.carriedAnimal.dizzyTriggered) {
+            ptr.carriedAnimal.dizzyTriggered = true;
+            farmSound.dizzyWobble();
+          }
 
           if (ptr.carriedAnimal.kind === 'sheep') {
             const sh = st.sheep.find((s) => s.id === ptr.carriedAnimal?.id);
@@ -2360,6 +2492,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               sh.y = ny;
               sh.tx = nx;
               sh.ty = ny;
+              if (becameDizzy || ptr.carriedAnimal.dizzyTriggered) {
+                sh.dizzyTimer = 4.2;
+              }
             }
           } else if (st.cat) {
             if (Math.abs(dx) > 0.8) st.cat.dir = dx > 0 ? 1 : -1;
@@ -2367,6 +2502,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             st.cat.y = ny;
             st.cat.tx = nx;
             st.cat.ty = ny;
+            if (becameDizzy || ptr.carriedAnimal.dizzyTriggered) {
+              st.cat.dizzyTimer = 4.2;
+            }
           }
           return;
         }
@@ -2615,6 +2753,10 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           id: st.cat.id,
           active: false,
           tilt: 0,
+          lastSignX: 0,
+          shakeScore: 0,
+          lastShakeMs: performance.now(),
+          dizzyTriggered: false,
         };
         return;
       }
@@ -2626,6 +2768,10 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           id: hitSheep.id,
           active: false,
           tilt: 0,
+          lastSignX: 0,
+          shakeScore: 0,
+          lastShakeMs: performance.now(),
+          dizzyTriggered: false,
         };
         return;
       }
@@ -2661,6 +2807,50 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               vrot: 0,
               life: 0.85 + r * 0.25,
               variant: r,
+            });
+          }
+        } else if (hitObj.itemId === 'waterTrough' || hitObj.itemId === 'catWaterBowl') {
+          for (let i = 0; i < 5; i++) {
+            spawnParticle({
+              kind: 'drop',
+              x: hitObj.x * W + (i - 2) * 7,
+              y: hitObj.y * H - 14,
+              vx: (i - 2) * 20,
+              vy: -65 - Math.random() * 25,
+              rot: 0,
+              vrot: 0,
+              life: 0.65,
+              variant: i,
+            });
+          }
+        } else if (hitObj.itemId === 'hayFeeder') {
+          for (let i = 0; i < 5; i++) {
+            spawnParticle({
+              kind: 'petal',
+              x: hitObj.x * W + (i - 2) * 8,
+              y: hitObj.y * H - 22,
+              vx: (i - 2) * 18,
+              vy: -55 - Math.random() * 25,
+              rot: Math.random() * 3,
+              vrot: 6,
+              life: 0.75,
+              variant: i,
+              color: '#E8C35A',
+            });
+          }
+        } else if (hitObj.itemId === 'catFoodBowl') {
+          for (let i = 0; i < 5; i++) {
+            spawnParticle({
+              kind: 'petal',
+              x: hitObj.x * W + (i - 2) * 6,
+              y: hitObj.y * H - 12,
+              vx: (i - 2) * 16,
+              vy: -48 - Math.random() * 22,
+              rot: Math.random() * 3,
+              vrot: 6,
+              life: 0.65,
+              variant: i,
+              color: '#8C583A',
             });
           }
         } else if (hitObj.itemId === 'vetClinic') {
@@ -2825,6 +3015,11 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                   life: 1.3,
                   variant: 0,
                 });
+              } else if (ca.dizzyTriggered || (sh.dizzyTimer ?? 0) > 0) {
+                sh.dizzyTimer = Math.max(3.8, sh.dizzyTimer ?? 3.8);
+                sh.activity = 'dizzy';
+                sh.hopTimer = 0.28;
+                farmSound.bleat(sh.ageYears < 1);
               } else {
                 sh.hopTimer = 0.48;
                 sh.shakeTimer = 0.42;
@@ -2832,11 +3027,34 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 sh.stateTimer = 1.6;
                 sh.happiness = Math.min(100, sh.happiness + 5);
                 farmSound.bleat(sh.ageYears < 1);
+                spawnParticle({
+                  kind: 'heart',
+                  x: sh.x * W,
+                  y: sh.y * H - 42,
+                  vx: 0,
+                  vy: -45,
+                  rot: 0,
+                  vrot: 0,
+                  life: 1.1,
+                  variant: 0,
+                });
               }
+            }
+          } else if (st.cat) {
+            if (ca.dizzyTriggered || (st.cat.dizzyTimer ?? 0) > 0) {
+              st.cat.dizzyTimer = Math.max(3.8, st.cat.dizzyTimer ?? 3.8);
+              st.cat.pose = 'dizzy';
+              st.cat.hopTimer = 0.26;
+              farmSound.meow(true);
+            } else {
+              st.cat.hopTimer = 0.45;
+              st.cat.pose = 'blep';
+              st.cat.stateTimer = 3.5;
+              farmSound.purrMeow();
               spawnParticle({
                 kind: 'heart',
-                x: sh.x * W,
-                y: sh.y * H - 42,
+                x: st.cat.x * W,
+                y: st.cat.y * H - 35,
                 vx: 0,
                 vy: -45,
                 rot: 0,
@@ -2845,22 +3063,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 variant: 0,
               });
             }
-          } else if (st.cat) {
-            st.cat.hopTimer = 0.45;
-            st.cat.pose = 'blep';
-            st.cat.stateTimer = 3.5;
-            farmSound.purrMeow();
-            spawnParticle({
-              kind: 'heart',
-              x: st.cat.x * W,
-              y: st.cat.y * H - 35,
-              vx: 0,
-              vy: -45,
-              rot: 0,
-              vrot: 0,
-              life: 1.1,
-              variant: 0,
-            });
           }
           lp.onAnimalDropped(ca.kind, ca.id, outcome);
           lp.onStateMutated();

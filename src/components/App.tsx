@@ -21,6 +21,7 @@ import {
   createMelissaCat,
   createSheep,
   dropAnimalAt,
+  findSafeExitSpot,
   getActiveSeason,
   getActiveWeather,
   getMaxHayStorage,
@@ -97,8 +98,8 @@ export const App: React.FC = () => {
         if ((saved.settings.language as string) === 'ru') {
           saved.settings.language = 'system';
         }
-        // Smoothly upgrade saves (< v6) without losing user-placed buildings, sheep, or weather/time overrides!
-        if ((saved.version ?? 1) < 6) {
+        // Smoothly upgrade saves (< v7) without losing user-placed buildings, sheep, or weather/time overrides!
+        if ((saved.version ?? 1) < 7) {
           const isOnlinePagesDemo =
             typeof window !== 'undefined' &&
             !window.webkit?.messageHandlers?.woollyNative &&
@@ -184,13 +185,46 @@ export const App: React.FC = () => {
             }
           }
 
+          if (
+            !existingObjs.some((o) => o.itemId === 'catFoodBowl') &&
+            !(saved.inventory?.catFoodBowl && saved.inventory.catFoodBowl > 0)
+          ) {
+            existingObjs.push({
+              id: uid('obj'),
+              itemId: 'catFoodBowl',
+              category: 'utility',
+              x: 0.446,
+              y: 0.635,
+              supply: 88,
+            });
+          }
+
+          if (
+            !existingObjs.some((o) => o.itemId === 'catWaterBowl') &&
+            !(saved.inventory?.catWaterBowl && saved.inventory.catWaterBowl > 0)
+          ) {
+            existingObjs.push({
+              id: uid('obj'),
+              itemId: 'catWaterBowl',
+              category: 'utility',
+              x: 0.492,
+              y: 0.635,
+              supply: 92,
+              frozen: false,
+            });
+          }
+
           const migratedSheep = saved.sheep.map((s) => ({
             ...s,
             x: Math.min(0.82, Math.max(0.17, s.x)),
             tx: Math.min(0.82, Math.max(0.17, s.tx)),
+            // Ensure a single clean active outfit slot (no hidden leftover sweater under accessory)
+            sweater: s.accessory ? null : s.sweater,
             mishap: null,
             mishapTimer: 0,
             shakeTimer: 0,
+            dizzyTimer: 0,
+            stuckTimer: 0,
             moodBubble: null,
             moodBubbleTimer: 0,
             waypoints: [],
@@ -250,9 +284,12 @@ export const App: React.FC = () => {
 
           const migrated: FarmState = {
             ...saved,
-            version: 6,
+            version: 7,
             revision: (saved.revision ?? 1) + 1,
             inventory: saved.inventory ?? {},
+            catFoodStored: saved.catFoodStored ?? 12,
+            bellCombo: 0,
+            bellBoostTimer: 0,
             settings: {
               ...saved.settings,
               animalsCanPassAway: true,
@@ -274,6 +311,10 @@ export const App: React.FC = () => {
             cat: saved.cat
               ? {
                   ...saved.cat,
+                  food: saved.cat.food ?? 92,
+                  water: saved.cat.water ?? 92,
+                  dizzyTimer: 0,
+                  stuckTimer: 0,
                   pose:
                     saved.cat.pose === 'vet' || saved.cat.pose === 'house_sleep'
                       ? 'blep'
@@ -359,11 +400,19 @@ export const App: React.FC = () => {
   }, []);
 
   const commitMutation = useCallback((broadcast = true) => {
-    stateRef.current.revision = (stateRef.current.revision ?? 1) + 1;
-    stateRef.current.lastSavedAt = Date.now();
-    const snapshot = { ...stateRef.current };
-    setFarmState(snapshot);
-    nativeBridge.saveFarmState(snapshot, broadcast);
+    const cur = stateRef.current;
+    const nextSnapshot: FarmState = {
+      ...cur,
+      revision: (cur.revision ?? 1) + 1,
+      lastSavedAt: Date.now(),
+      sheep: cur.sheep.map((s) => ({ ...s })),
+      cat: cur.cat ? { ...cur.cat } : undefined,
+      objects: cur.objects.map((o) => ({ ...o })),
+      inventory: { ...(cur.inventory ?? {}) },
+    };
+    stateRef.current = nextSnapshot;
+    setFarmState(nextSnapshot);
+    nativeBridge.saveFarmState(nextSnapshot, broadcast);
   }, []);
 
   // When a browser tab regains visibility, adopt any newer revision saved in localStorage
@@ -837,7 +886,14 @@ export const App: React.FC = () => {
         return;
       }
       sh.sweater = sweater;
-      sh.hopTimer = 0.48;
+      if (sweater !== null) {
+        sh.accessory = null;
+      }
+      if (sh.activity === 'sleep') {
+        sh.activity = 'happy';
+        sh.stateTimer = 3.5;
+      }
+      sh.hopTimer = 0.45;
       farmSound.chime();
       commitMutation(true);
     },
@@ -857,7 +913,32 @@ export const App: React.FC = () => {
         return;
       }
       sh.accessory = accessory;
-      sh.hopTimer = 0.48;
+      if (accessory !== null) {
+        sh.sweater = null;
+      }
+      if (sh.activity === 'sleep') {
+        sh.activity = 'happy';
+        sh.stateTimer = 3.5;
+      }
+      sh.hopTimer = 0.45;
+      farmSound.chime();
+      commitMutation(true);
+    },
+    [commitMutation]
+  );
+
+  const handleClearOutfit = useCallback(
+    (sheepId: string) => {
+      const st = stateRef.current;
+      const sh = st.sheep.find((s) => s.id === sheepId);
+      if (!sh) return;
+      sh.accessory = null;
+      sh.sweater = null;
+      if (sh.activity === 'sleep') {
+        sh.activity = 'happy';
+        sh.stateTimer = 3.5;
+      }
+      sh.hopTimer = 0.38;
       farmSound.chime();
       commitMutation(true);
     },
@@ -881,6 +962,92 @@ export const App: React.FC = () => {
     [commitMutation]
   );
 
+  const topUpSingleHayFeeder = (st: FarmState, feeder: PlacedObject) => {
+    const cur = feeder.supply ?? 0;
+    if (cur >= 20) return;
+    const needed = 20 - cur;
+    if (st.hayStored > 0) {
+      const take = Math.min(needed, st.hayStored);
+      feeder.supply = cur + take;
+      st.hayStored -= take;
+    } else if (st.coins >= 2) {
+      st.coins -= 2;
+      feeder.supply = 20;
+    } else {
+      feeder.supply = Math.min(20, cur + 8);
+    }
+  };
+
+  const topUpSingleCatFoodBowl = (st: FarmState, bowl: PlacedObject) => {
+    const cur = bowl.supply ?? 0;
+    if (cur >= 100) return;
+    if ((st.catFoodStored ?? 0) > 0) {
+      st.catFoodStored = (st.catFoodStored ?? 1) - 1;
+      bowl.supply = 100;
+    } else if (st.coins >= 2) {
+      st.coins -= 2;
+      bowl.supply = 100;
+    } else {
+      bowl.supply = Math.min(100, cur + 45);
+    }
+  };
+
+  const handleRefillSheepFood = useCallback(() => {
+    const st = stateRef.current;
+    const feeders = st.objects.filter((o) => o.itemId === 'hayFeeder');
+    for (const f of feeders) {
+      topUpSingleHayFeeder(st, f);
+    }
+    for (const sh of st.sheep) {
+      sh.food = Math.min(100, sh.food + 18);
+    }
+    farmSound.crunch();
+    commitMutation(true);
+  }, [commitMutation]);
+
+  const handleRefillSheepWater = useCallback(() => {
+    const st = stateRef.current;
+    for (const o of st.objects) {
+      if (o.itemId === 'waterTrough') {
+        o.frozen = false;
+        o.supply = 100;
+      }
+    }
+    for (const sh of st.sheep) {
+      sh.water = Math.min(100, sh.water + 18);
+    }
+    farmSound.splash();
+    commitMutation(true);
+  }, [commitMutation]);
+
+  const handleRefillCatFood = useCallback(() => {
+    const st = stateRef.current;
+    const bowls = st.objects.filter((o) => o.itemId === 'catFoodBowl');
+    for (const b of bowls) {
+      topUpSingleCatFoodBowl(st, b);
+    }
+    if (st.cat) {
+      st.cat.food = Math.min(100, (st.cat.food ?? 85) + 25);
+    }
+    farmSound.pourKibble();
+    commitMutation(true);
+  }, [commitMutation]);
+
+  const handleRefillCatWater = useCallback(() => {
+    const st = stateRef.current;
+    for (const o of st.objects) {
+      if (o.itemId === 'catWaterBowl') {
+        o.frozen = false;
+        o.supply = 100;
+      }
+    }
+    if (st.cat) {
+      st.cat.water = Math.min(100, (st.cat.water ?? 85) + 25);
+    }
+    farmSound.splash();
+    commitMutation(true);
+  }, [commitMutation]);
+
   const handleClickObject = useCallback(
     (obj: PlacedObject) => {
       const st = stateRef.current;
@@ -890,13 +1057,52 @@ export const App: React.FC = () => {
         farmSound.splash();
         commitMutation(true);
       } else if (obj.itemId === 'hayFeeder') {
-        if (st.hayStored > 0 && (obj.supply ?? 0) < 20) {
-          const take = Math.min(20 - (obj.supply ?? 0), st.hayStored);
-          obj.supply = (obj.supply ?? 0) + take;
-          st.hayStored -= take;
-          farmSound.chime();
-          commitMutation(true);
+        topUpSingleHayFeeder(st, obj);
+        farmSound.crunch();
+        commitMutation(true);
+      } else if (obj.itemId === 'catFoodBowl') {
+        topUpSingleCatFoodBowl(st, obj);
+        if (st.cat && (st.cat.food ?? 90) < 95 && st.cat.pose !== 'vet' && st.cat.pose !== 'house_sleep') {
+          const chain = computeSmartPath(
+            st.cat.x,
+            st.cat.y,
+            obj.x - 0.022,
+            Math.min(0.9, obj.y + 0.008),
+            st.fences,
+            st.pond
+          );
+          if (chain && chain.length > 0) {
+            st.cat.tx = chain[0].x;
+            st.cat.ty = chain[0].y;
+            st.cat.waypoints = chain.slice(1);
+            st.cat.pose = 'walk';
+            st.cat.stateTimer = 5;
+          }
         }
+        farmSound.pourKibble();
+        commitMutation(true);
+      } else if (obj.itemId === 'catWaterBowl') {
+        obj.frozen = false;
+        obj.supply = 100;
+        if (st.cat && (st.cat.water ?? 90) < 95 && st.cat.pose !== 'vet' && st.cat.pose !== 'house_sleep') {
+          const chain = computeSmartPath(
+            st.cat.x,
+            st.cat.y,
+            obj.x - 0.022,
+            Math.min(0.9, obj.y + 0.008),
+            st.fences,
+            st.pond
+          );
+          if (chain && chain.length > 0) {
+            st.cat.tx = chain[0].x;
+            st.cat.ty = chain[0].y;
+            st.cat.waypoints = chain.slice(1);
+            st.cat.pose = 'walk';
+            st.cat.stateTimer = 5;
+          }
+        }
+        farmSound.splash();
+        commitMutation(true);
       } else if (obj.itemId === 'farmBell') {
         // Call all sheep briskly right into the pen (pure bell chime + visual homing trot, zero text!)
         farmSound.bell();
@@ -1109,6 +1315,20 @@ export const App: React.FC = () => {
     commitMutation(true);
   }, [commitMutation]);
 
+  const handleBuyCatFood = useCallback(() => {
+    const st = stateRef.current;
+    if (st.coins < 10) return;
+    st.coins -= 10;
+    st.catFoodStored = (st.catFoodStored ?? 0) + 8;
+    for (const o of st.objects) {
+      if (o.itemId === 'catFoodBowl') {
+        o.supply = 100;
+      }
+    }
+    farmSound.pourKibble();
+    commitMutation(true);
+  }, [commitMutation]);
+
   const handleBuyTreat = useCallback(() => {
     const st = stateRef.current;
     if (st.coins < 14) return;
@@ -1317,7 +1537,14 @@ export const App: React.FC = () => {
         category,
         x: nx,
         y: ny,
-        supply: cat.id === 'waterTrough' ? 90 : cat.id === 'hayFeeder' ? 12 : undefined,
+        supply:
+          cat.id === 'waterTrough' || cat.id === 'catWaterBowl'
+            ? 92
+            : cat.id === 'catFoodBowl'
+            ? 90
+            : cat.id === 'hayFeeder'
+            ? 14
+            : undefined,
         pendingCoins: cat.id === 'tradingPost' ? 3 : undefined,
         coinAccumSec: 0,
         gardenSlots:
@@ -1348,7 +1575,7 @@ export const App: React.FC = () => {
       const st = stateRef.current;
       st.objects = st.objects.filter((o) => o.id !== obj.id);
 
-      // Gently release any animal resting inside this building back onto the grass
+      // Gently release any animal resting inside this building onto a safe unobstructed spot
       for (const sh of st.sheep) {
         if (sh.shelterObjId === obj.id || sh.vetClinicId === obj.id) {
           sh.shelterObjId = null;
@@ -1356,10 +1583,11 @@ export const App: React.FC = () => {
           sh.vetClinicId = null;
           sh.vetVisitTimer = 0;
           sh.activity = 'idle';
-          sh.x = obj.x;
-          sh.y = Math.min(0.91, obj.y + 0.02);
-          sh.tx = sh.x;
-          sh.ty = sh.y;
+          const safe = findSafeExitSpot(st, obj.x, obj.y);
+          sh.x = safe.x;
+          sh.y = safe.y;
+          sh.tx = safe.x;
+          sh.ty = safe.y;
         }
       }
       if (
@@ -1371,10 +1599,11 @@ export const App: React.FC = () => {
         st.cat.vetClinicId = null;
         st.cat.vetVisitTimer = 0;
         st.cat.pose = 'blep';
-        st.cat.x = obj.x;
-        st.cat.y = Math.min(0.91, obj.y + 0.02);
-        st.cat.tx = st.cat.x;
-        st.cat.ty = st.cat.y;
+        const safe = findSafeExitSpot(st, obj.x, obj.y);
+        st.cat.x = safe.x;
+        st.cat.y = safe.y;
+        st.cat.tx = safe.x;
+        st.cat.ty = safe.y;
       }
 
       if (!st.inventory) st.inventory = {};
@@ -1404,14 +1633,21 @@ export const App: React.FC = () => {
         onClose={() => window.close()}
         onSellWool={handleSellWool}
         onBuyHay={handleBuyHay}
+        onBuyCatFood={handleBuyCatFood}
         onBuyTreat={handleBuyTreat}
         onBuySeedPacket={handleBuySeedPacket}
+        onRefillSheepFood={handleRefillSheepFood}
+        onRefillSheepWater={handleRefillSheepWater}
+        onRefillCatFood={handleRefillCatFood}
+        onRefillCatWater={handleRefillCatWater}
         onPlantGardenSlot={handlePlantGardenSlot}
         onWaterGardenSlot={handleWaterGardenSlot}
         onHarvestGardenSlot={handleHarvestGardenSlot}
         onAdoptSheep={handleAdoptSheep}
         onBuySweater={handleBuySweater}
         onUnlockAccessory={handleUnlockAccessory}
+        onEquipAccessoryOnSheep={handleSelectAccessory}
+        onEquipSweaterOnSheep={handleSelectSweater}
         onBuyStars={handleBuyStars}
         onPurchaseToInventoryAndPlace={handlePurchaseToInventoryAndPlace}
         onPlaceFromInventory={handlePlaceFromInventory}
@@ -1613,6 +1849,7 @@ export const App: React.FC = () => {
           onShear={() => handleShearSheep(selectedSheep.id)}
           onSelectSweater={(sw) => handleSelectSweater(selectedSheep.id, sw)}
           onSelectAccessory={(acc) => handleSelectAccessory(selectedSheep.id, acc)}
+          onClearOutfit={() => handleClearOutfit(selectedSheep.id)}
           onOpenWardrobeShop={() => handleOpenShopTab('holiday')}
           onGiveTreat={() => handleGiveTreat(selectedSheep.id)}
           onRename={(nm) => handleRenameSheep(selectedSheep.id, nm)}
@@ -1637,14 +1874,21 @@ export const App: React.FC = () => {
           }}
           onSellWool={handleSellWool}
           onBuyHay={handleBuyHay}
+          onBuyCatFood={handleBuyCatFood}
           onBuyTreat={handleBuyTreat}
           onBuySeedPacket={handleBuySeedPacket}
+          onRefillSheepFood={handleRefillSheepFood}
+          onRefillSheepWater={handleRefillSheepWater}
+          onRefillCatFood={handleRefillCatFood}
+          onRefillCatWater={handleRefillCatWater}
           onPlantGardenSlot={handlePlantGardenSlot}
           onWaterGardenSlot={handleWaterGardenSlot}
           onHarvestGardenSlot={handleHarvestGardenSlot}
           onAdoptSheep={handleAdoptSheep}
           onBuySweater={handleBuySweater}
           onUnlockAccessory={handleUnlockAccessory}
+          onEquipAccessoryOnSheep={handleSelectAccessory}
+          onEquipSweaterOnSheep={handleSelectSweater}
           onBuyStars={handleBuyStars}
           onPurchaseToInventoryAndPlace={handlePurchaseToInventoryAndPlace}
           onPlaceFromInventory={handlePlaceFromInventory}

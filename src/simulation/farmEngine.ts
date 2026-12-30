@@ -180,6 +180,8 @@ export function createSheep(opts: {
     bandageTimer: 0,
     shelterObjId: null,
     shelterTimer: 0,
+    dizzyTimer: 0,
+    stuckTimer: 0,
     x: opts.x,
     y: opts.y,
     tx: opts.x,
@@ -221,11 +223,15 @@ export function createMelissaCat(isOnlineDemo = false): CatEntity {
     animFrame: 0,
     hopTimer: 0,
     purrTimer: 0,
+    food: 92,
+    water: 92,
     moodBubble: null,
     moodBubbleTimer: 0,
     flowerGiftCooldown: 150,
     waypoints: [],
     puffedTimer: 0,
+    dizzyTimer: 0,
+    stuckTimer: 0,
     vetVisitTimer: 0,
     vetClinicId: null,
     bandageTimer: 0,
@@ -342,6 +348,8 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
   const objects: PlacedObject[] = [
     { id: uid('obj'), itemId: 'waterTrough', category: 'utility', x: 0.37, y: 0.785, supply: 92, frozen: false },
     { id: uid('obj'), itemId: 'hayFeeder', category: 'utility', x: 0.235, y: 0.61, supply: 14 },
+    { id: uid('obj'), itemId: 'catFoodBowl', category: 'utility', x: 0.446, y: 0.635, supply: 88 },
+    { id: uid('obj'), itemId: 'catWaterBowl', category: 'utility', x: 0.492, y: 0.635, supply: 92, frozen: false },
     { id: uid('obj'), itemId: 'farmBell', category: 'utility', x: 0.348, y: 0.884 },
     {
       id: uid('obj'),
@@ -463,7 +471,7 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
   const cachedLive = loadCachedWeather();
 
   return {
-    version: 6,
+    version: 7,
     revision: 1,
     paused: false,
     lastSavedAt: Date.now(),
@@ -472,8 +480,11 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
     darkWool: 2,
     totalWoolCollected: 5,
     hayStored: 14,
+    catFoodStored: 12,
     herbalTreats: 3,
     flowerSeeds: 4,
+    bellCombo: 0,
+    bellBoostTimer: 0,
     unlockedSweaters: ['red'],
     unlockedAccessories: ['scarf_red', 'flower_crown', 'baby_bib'],
     unlockedStars: false,
@@ -577,23 +588,149 @@ export function isMoveBlockedByFences(
   return false;
 }
 
+function minSolidFenceDist(px: number, py: number, fences: FenceSegment[]): number {
+  let best = 999;
+  for (const f of fences) {
+    if (f.isGate && f.gateOpen) continue;
+    const d = pointToSegmentDist(px, py, f.x1, f.y1, f.x2, f.y2);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/** Gently pushes any animal out of tight fence corners or pond overlap so it can NEVER get trapped! */
+export function depenetrateFromFencesAndPond(
+  x: number,
+  y: number,
+  fences: FenceSegment[],
+  pond: FarmState['pond'],
+  allowInsidePond = false
+): { x: number; y: number } {
+  let cx = Math.min(0.84, Math.max(0.15, x));
+  let cy = Math.min(0.92, Math.max(0.24, y));
+
+  for (let pass = 0; pass < 2; pass++) {
+    for (const f of fences) {
+      if (f.isGate && f.gateOpen) continue;
+      const d = pointToSegmentDist(cx, cy, f.x1, f.y1, f.x2, f.y2);
+      if (d < 0.021) {
+        // Project point onto segment in world space and push radially away on the same side
+        const vx = f.x2 - f.x1;
+        const vy = f.y2 - f.y1;
+        const lenSq = vx * vx + vy * vy;
+        const t =
+          lenSq > 1e-8
+            ? Math.max(0, Math.min(1, ((cx - f.x1) * vx + (cy - f.y1) * vy) / lenSq))
+            : 0.5;
+        const projX = f.x1 + t * vx;
+        const projY = f.y1 + t * vy;
+        let rx = cx - projX;
+        let ry = cy - projY;
+        const rLen = Math.hypot(rx, ry);
+        if (rLen < 1e-5) {
+          const segLen = Math.max(1e-5, Math.hypot(vx, vy));
+          rx = -vy / segLen;
+          ry = vx / segLen;
+        } else {
+          rx /= rLen;
+          ry /= rLen;
+        }
+        const push = 0.024 - d;
+        const candX = Math.min(0.84, Math.max(0.15, cx + rx * push));
+        const candY = Math.min(0.92, Math.max(0.24, cy + ry * push));
+        if (!segmentsIntersect(cx, cy, candX, candY, f.x1, f.y1, f.x2, f.y2)) {
+          cx = candX;
+          cy = candY;
+        }
+      }
+    }
+  }
+
+  if (!allowInsidePond && isInsidePond(cx, cy, pond, 1.03)) {
+    const ang = Math.atan2(cy - pond.y, cx - pond.x);
+    cx = Math.min(0.84, Math.max(0.15, pond.x + Math.cos(ang) * pond.rx * 1.08));
+    cy = Math.min(0.92, Math.max(0.24, pond.y + Math.sin(ang) * pond.ry * 1.08));
+  }
+
+  return { x: cx, y: cy };
+}
+
+/** Finds a guaranteed unobstructed exit spot around any house, vet clinic, or pond —
+    even when the house is built flush against a fence corner! */
+export function findSafeExitSpot(
+  state: FarmState,
+  originX: number,
+  originY: number
+): { x: number; y: number } {
+  const angles = [
+    Math.PI * 0.5, // straight down (front door)
+    Math.PI * 0.32,
+    Math.PI * 0.68,
+    0, // right
+    Math.PI, // left
+    Math.PI * 0.16,
+    Math.PI * 0.84,
+    -Math.PI * 0.25,
+    -Math.PI * 0.75,
+    -Math.PI * 0.5, // behind house
+  ];
+  const radii = [0.038, 0.058, 0.082, 0.108, 0.135];
+
+  // Pass 1: same side of every solid fence + wide clearance + clear of pond & piles
+  for (const r of radii) {
+    for (const ang of angles) {
+      const cx = originX + Math.cos(ang) * r;
+      const cy = originY + Math.sin(ang) * r * 0.85;
+      if (cx < 0.155 || cx > 0.835 || cy < 0.245 || cy > 0.915) continue;
+      if (isInsidePond(cx, cy, state.pond, 1.09)) continue;
+      if (minSolidFenceDist(cx, cy, state.fences) < 0.03) continue;
+      if (findBlockingObstacle(cx, cy, state.piles)) continue;
+      const crossesFence = state.fences.some(
+        (f) =>
+          !(f.isGate && f.gateOpen) &&
+          segmentsIntersect(originX, originY, cx, cy, f.x1, f.y1, f.x2, f.y2)
+      );
+      if (!crossesFence) {
+        return { x: cx, y: cy };
+      }
+    }
+  }
+
+  // Pass 2: allow any open spot with wide fence clearance even if building straddled a corner
+  for (const r of radii) {
+    for (const ang of angles) {
+      const cx = originX + Math.cos(ang) * r;
+      const cy = originY + Math.sin(ang) * r * 0.85;
+      if (cx < 0.155 || cx > 0.835 || cy < 0.245 || cy > 0.915) continue;
+      if (isInsidePond(cx, cy, state.pond, 1.08)) continue;
+      if (minSolidFenceDist(cx, cy, state.fences) >= 0.028) {
+        return { x: cx, y: cy };
+      }
+    }
+  }
+
+  return depenetrateFromFencesAndPond(originX, Math.min(0.91, originY + 0.035), state.fences, state.pond);
+}
+
 function pathCrossesAnySolidFence(
   x1: number,
   y1: number,
   x2: number,
   y2: number,
   fences: FenceSegment[],
-  clearance = 0.023
+  clearance = 0.022
 ): boolean {
   for (const f of fences) {
     if (f.isGate && f.gateOpen) continue;
     if (segmentsIntersect(x1, y1, x2, y2, f.x1, f.y1, f.x2, f.y2)) return true;
-    // Sample 8 points along segment so planned paths NEVER graze fence posts or gateposts!
+    const dStart = pointToSegmentDist(x1, y1, f.x1, f.y1, f.x2, f.y2);
+    // Sample 8 points along segment; if animal started near a fence, allow stepping AWAY from it!
     for (let k = 1; k <= 8; k++) {
       const t = k / 8;
       const sx = x1 + (x2 - x1) * t;
       const sy = y1 + (y2 - y1) * t;
-      if (pointToSegmentDist(sx, sy, f.x1, f.y1, f.x2, f.y2) < clearance) {
+      const dSample = pointToSegmentDist(sx, sy, f.x1, f.y1, f.x2, f.y2);
+      if (dSample < clearance && (dStart >= clearance || dSample <= dStart + 1e-4)) {
         return true;
       }
     }
@@ -775,6 +912,30 @@ export function computeSmartPath(
         nodes.push({ x: cx, y: cy });
       }
     }
+
+    // Also add bypass waypoints around individual custom fence endpoints so custom fences never trap AI!
+    const seenCorners = new Set<string>();
+    for (const f of fences) {
+      if (f.isGate && f.gateOpen) continue;
+      for (const [vx, vy] of [
+        [f.x1, f.y1],
+        [f.x2, f.y2],
+      ]) {
+        const key = `${Math.round(vx * 50)}_${Math.round(vy * 50)}`;
+        if (seenCorners.has(key) || seenCorners.size >= 8) continue;
+        seenCorners.add(key);
+        const dirX = vx <= (minX + maxX) / 2 ? -1 : 1;
+        const dirY = vy <= (minY + maxY) / 2 ? -1 : 1;
+        const bx = Math.min(0.85, Math.max(0.14, vx + dirX * 0.048));
+        const by = Math.min(0.93, Math.max(0.22, vy + dirY * 0.044));
+        if (
+          minSolidFenceDist(bx, by, fences) >= 0.026 &&
+          (!pond || !isInsidePond(bx, by, pond, 1.03))
+        ) {
+          nodes.push({ x: bx, y: by });
+        }
+      }
+    }
   }
 
   // Add pond bypass nodes (north, south, west of pond)
@@ -918,8 +1079,13 @@ export function rescueSheepFromMishap(state: FarmState, sheep: SheepEntity): boo
   return true;
 }
 
-/** Rings the Pasture Bell: automatically opens closed pen gates & briskly guides EVERY sheep deep inside the pen! */
+/** Rings the Pasture Bell: automatically opens closed pen gates & briskly guides EVERY sheep deep inside the pen!
+    Ringing repeatedly escalates their speed into an excited gallop! */
 export function ringPastureBell(state: FarmState): void {
+  const prevCombo = (state.bellBoostTimer ?? 0) > 0 ? (state.bellCombo ?? 0) : 0;
+  state.bellCombo = Math.min(6, prevCombo + 1);
+  state.bellBoostTimer = 9.5;
+
   const gates = state.fences.filter((f) => f.isGate);
   if (gates.length > 0 && !gates.some((g) => g.gateOpen)) {
     gates[0].gateOpen = true;
@@ -929,12 +1095,16 @@ export function ringPastureBell(state: FarmState): void {
   let penCenterY = 0.675;
   let penHalfW = 0.065;
   let penHalfH = 0.065;
+  let minX = 0.18;
+  let maxX = 0.424;
+  let minY = 0.53;
+  let maxY = 0.835;
 
   if (state.fences.length >= 3) {
-    let minX = 1;
-    let maxX = 0;
-    let minY = 1;
-    let maxY = 0;
+    minX = 1;
+    maxX = 0;
+    minY = 1;
+    maxY = 0;
     for (const f of state.fences) {
       minX = Math.min(minX, f.x1, f.x2);
       maxX = Math.max(maxX, f.x1, f.x2);
@@ -953,25 +1123,50 @@ export function ringPastureBell(state: FarmState): void {
     if (sh.activity === 'vet') return;
     sh.mishap = null;
     sh.mishapTimer = 0;
-    if (sh.activity === 'house_rest' || sh.activity === 'swim') {
+    sh.dizzyTimer = 0;
+    sh.stuckTimer = 0;
+    if (sh.activity === 'house_rest') {
+      const hs = state.objects.find((o) => o.id === sh.shelterObjId);
       sh.shelterObjId = null;
       sh.shelterTimer = 0;
+      if (hs) {
+        const safe = findSafeExitSpot(state, hs.x, hs.y);
+        sh.x = safe.x;
+        sh.y = safe.y;
+      }
+    } else if (sh.activity === 'swim') {
       sh.swimTimer = 0;
+      const safe = findSafeExitSpot(state, state.pond.x - state.pond.rx * 1.1, state.pond.y);
+      sh.x = safe.x;
+      sh.y = safe.y;
     }
-    const angle = (idx / Math.max(1, state.sheep.length)) * Math.PI * 2 + 0.4;
-    const goalX = penCenterX + Math.cos(angle) * penHalfW * 0.85;
-    const goalY = penCenterY + Math.sin(angle) * penHalfH * 0.85;
 
-    let chain = computeSmartPath(sh.x, sh.y, goalX, goalY, state.fences, state.pond);
+    const free = depenetrateFromFencesAndPond(sh.x, sh.y, state.fences, state.pond);
+    sh.x = free.x;
+    sh.y = free.y;
+
+    const angle = (idx / Math.max(1, state.sheep.length)) * Math.PI * 2 + 0.4;
+    const goalX = penCenterX + Math.cos(angle) * penHalfW * 0.82;
+    const goalY = penCenterY + Math.sin(angle) * penHalfH * 0.82;
+
+    const alreadyDeepInside =
+      sh.x > minX + 0.028 &&
+      sh.x < maxX - 0.028 &&
+      sh.y > minY + 0.028 &&
+      sh.y < maxY - 0.028;
+
+    let chain = alreadyDeepInside
+      ? [{ x: goalX, y: goalY }]
+      : computeSmartPath(sh.x, sh.y, goalX, goalY, state.fences, state.pond);
+
     if (!chain || chain.length === 0) {
-      // Fallback via primary open gate center if sheep started slightly close to a fence post
       const g = gates.find((gt) => gt.gateOpen) ?? gates[0];
       if (g) {
         const gx = (g.x1 + g.x2) / 2;
         const gy = (g.y1 + g.y2) / 2;
         chain = [
-          { x: gx, y: Math.min(0.92, gy + 0.055) },
-          { x: gx, y: Math.max(0.26, gy - 0.055) },
+          { x: gx, y: Math.min(0.92, gy + 0.056) },
+          { x: gx, y: Math.max(0.26, gy - 0.056) },
           { x: goalX, y: goalY },
         ];
       } else {
@@ -983,8 +1178,8 @@ export function ringPastureBell(state: FarmState): void {
     sh.ty = chain[0].y;
     sh.waypoints = chain.slice(1);
     sh.activity = 'homing';
-    sh.stateTimer = 26;
-    sh.hopTimer = 0.42;
+    sh.stateTimer = 24;
+    sh.hopTimer = 0.35;
     sh.moodBubble = null;
     sh.moodBubbleTimer = 0;
   });
@@ -1015,12 +1210,18 @@ export function inspectDropZoneAt(
     if (isSheepHouseItem(obj.itemId) && animalKind === 'sheep' && d < 0.066) {
       return { kind: 'sheep_house', x: obj.x, y: obj.y - 0.015, rx: 0.048, ry: 0.026 };
     }
-    // Melissa NEVER drinks or eats from sheep troughs or sheep hay feeders!
+    // Sheep exclusively use waterTrough & hayFeeder; Melissa exclusively uses catWaterBowl & catFoodBowl!
     if (obj.itemId === 'waterTrough' && animalKind === 'sheep' && d < 0.058) {
       return { kind: 'drink', x: obj.x, y: obj.y - 0.01, rx: 0.038, ry: 0.02 };
     }
     if (obj.itemId === 'hayFeeder' && animalKind === 'sheep' && d < 0.058) {
       return { kind: 'eat', x: obj.x, y: obj.y - 0.01, rx: 0.038, ry: 0.02 };
+    }
+    if (obj.itemId === 'catWaterBowl' && animalKind === 'cat' && d < 0.052) {
+      return { kind: 'drink', x: obj.x, y: obj.y - 0.008, rx: 0.03, ry: 0.017 };
+    }
+    if (obj.itemId === 'catFoodBowl' && animalKind === 'cat' && d < 0.052) {
+      return { kind: 'eat', x: obj.x, y: obj.y - 0.008, rx: 0.03, ry: 0.017 };
     }
   }
 
@@ -1169,10 +1370,15 @@ export function dropAnimalAt(
       return 'swim';
     }
 
+    const safeLand = depenetrateFromFencesAndPond(nx, ny, state.fences, state.pond);
+    sh.x = safeLand.x;
+    sh.y = safeLand.y;
+    sh.tx = safeLand.x;
+    sh.ty = safeLand.y;
     return 'land';
   }
 
-  // Melissa Cat drop actions (never uses sheep trough or sheep feeder!)
+  // Melissa Cat drop actions (uses her own catWaterBowl & catFoodBowl — NEVER sheep troughs!)
   const cat = state.cat;
   if (!cat) return 'land';
   cat.waypoints = [];
@@ -1180,25 +1386,66 @@ export function dropAnimalAt(
   cat.houseTimer = 0;
 
   if (zone?.kind === 'cat_water') {
+    cat.dizzyTimer = 0;
     cat.x = nx;
     cat.y = ny;
     const ang = Math.atan2(ny - state.pond.y, nx - state.pond.x);
-    let escX = state.pond.x + Math.cos(ang) * state.pond.rx * 1.42;
-    let escY = state.pond.y + Math.sin(ang) * state.pond.ry * 1.42;
+    let escX = state.pond.x + Math.cos(ang) * state.pond.rx * 1.24;
+    let escY = state.pond.y + Math.sin(ang) * state.pond.ry * 1.24;
     if (escX > 0.82 || escX < 0.18 || escY > 0.91 || escY < 0.26) {
-      escX = state.pond.x - state.pond.rx * 1.32;
-      escY = state.pond.y + 0.04;
+      escX = state.pond.x - state.pond.rx * 1.22;
+      escY = state.pond.y + 0.035;
     }
-    cat.tx = Math.min(0.82, Math.max(0.18, escX));
-    cat.ty = Math.min(0.9, Math.max(0.27, escY));
+    const safeEsc = depenetrateFromFencesAndPond(escX, escY, state.fences, state.pond);
+    cat.tx = safeEsc.x;
+    cat.ty = safeEsc.y;
     cat.dir = cat.tx >= cat.x ? 1 : -1;
     cat.pose = 'puffed_flee';
-    cat.puffedTimer = 3.6;
-    cat.stateTimer = 3.6;
-    cat.hopTimer = 0.55;
+    cat.puffedTimer = 1.1;
+    cat.stateTimer = 1.1;
+    cat.hopTimer = 0.34;
     cat.moodBubble = null;
     cat.moodBubbleTimer = 0;
     return 'cat_water_panic';
+  }
+
+  if (zone?.kind === 'drink') {
+    const bowl = state.objects.find(
+      (o) => o.itemId === 'catWaterBowl' && Math.hypot(nx - o.x, (ny - o.y) * 1.25) < 0.06
+    );
+    if (bowl) {
+      bowl.frozen = false;
+      bowl.supply = Math.max(70, bowl.supply ?? 70);
+      cat.dizzyTimer = 0;
+      cat.x = bowl.x + (nx >= bowl.x ? 0.022 : -0.022);
+      cat.y = Math.min(0.91, bowl.y + 0.008);
+      cat.tx = cat.x;
+      cat.ty = cat.y;
+      cat.dir = bowl.x >= cat.x ? 1 : -1;
+      cat.pose = 'drink';
+      cat.stateTimer = 4.0;
+      cat.water = 100;
+      return 'drink';
+    }
+  }
+
+  if (zone?.kind === 'eat') {
+    const bowl = state.objects.find(
+      (o) => o.itemId === 'catFoodBowl' && Math.hypot(nx - o.x, (ny - o.y) * 1.25) < 0.06
+    );
+    if (bowl) {
+      bowl.supply = Math.max(70, bowl.supply ?? 70);
+      cat.dizzyTimer = 0;
+      cat.x = bowl.x + (nx >= bowl.x ? 0.022 : -0.022);
+      cat.y = Math.min(0.91, bowl.y + 0.008);
+      cat.tx = cat.x;
+      cat.ty = cat.y;
+      cat.dir = bowl.x >= cat.x ? 1 : -1;
+      cat.pose = 'eat';
+      cat.stateTimer = 4.0;
+      cat.food = 100;
+      return 'eat';
+    }
   }
 
   if (zone?.kind === 'vet') {
@@ -1439,9 +1686,16 @@ export function tickFarmSimulation(
     }
   }
 
-  // 2. Troughs, Feeders & Garden Beds
+  // 2. Troughs, Feeders, Cat Bowls & Garden Beds
+  if ((state.bellBoostTimer ?? 0) > 0) {
+    state.bellBoostTimer = Math.max(0, (state.bellBoostTimer ?? 0) - dt);
+    if (state.bellBoostTimer === 0) {
+      state.bellCombo = 0;
+    }
+  }
+
   for (const obj of state.objects) {
-    if (obj.itemId === 'waterTrough') {
+    if (obj.itemId === 'waterTrough' || obj.itemId === 'catWaterBowl') {
       if (season !== 'winter' && obj.frozen) obj.frozen = false;
       if ((weather === 'rain' || weather === 'storm') && !obj.frozen) {
         obj.supply = Math.min(100, (obj.supply ?? 60) + dt * 3.5);
@@ -1454,6 +1708,11 @@ export function tickFarmSimulation(
         const take = Math.min(5, state.hayStored);
         obj.supply = (obj.supply ?? 0) + take;
         state.hayStored -= take;
+      }
+    } else if (obj.itemId === 'catFoodBowl') {
+      if ((obj.supply ?? 0) < 15 && (state.catFoodStored ?? 0) > 0) {
+        state.catFoodStored = (state.catFoodStored ?? 1) - 1;
+        obj.supply = Math.min(100, (obj.supply ?? 0) + 45);
       }
     } else if (obj.itemId === 'gardenPlot' && obj.gardenSlots) {
       const isRaining = weather === 'rain' || weather === 'storm';
@@ -1708,17 +1967,18 @@ export function tickFarmSimulation(
         const vc = state.objects.find((o) => o.id === sh.vetClinicId);
         sh.vetVisitTimer = 0;
         sh.vetClinicId = null;
-        sh.bandageTimer = 75; // Wears cute white vet bandage for 75 seconds!
+        sh.bandageTimer = 75;
         if (vc) {
-          sh.x = vc.x + (Math.random() - 0.5) * 0.03;
-          sh.y = Math.min(0.91, vc.y + 0.038);
+          const safe = findSafeExitSpot(state, vc.x, vc.y);
+          sh.x = safe.x;
+          sh.y = safe.y;
         }
         sh.tx = sh.x;
         sh.ty = sh.y;
         sh.activity = 'happy';
         sh.hopTimer = 0.65;
         sh.shakeTimer = 0.45;
-        sh.stateTimer = 2.4;
+        sh.stateTimer = 2.0;
         sh.moodBubble = null;
         sh.moodBubbleTimer = 0;
         events.vetDone = true;
@@ -1726,7 +1986,7 @@ export function tickFarmSimulation(
       continue;
     }
 
-    // Cozy Nap inside a Sheep House / Chalet / Barn!
+    // Cozy Nap inside a Sheep House / Chalet / Barn (never traps sheep on fence corners when exiting!)
     if (sh.activity === 'house_rest') {
       const houseExists = state.objects.some((o) => o.id === sh.shelterObjId);
       sh.shelterTimer = (sh.shelterTimer ?? 0) - dt;
@@ -1738,15 +1998,22 @@ export function tickFarmSimulation(
         sh.shelterObjId = null;
         sh.shelterTimer = 0;
         if (hs) {
-          sh.x = hs.x + (Math.random() - 0.5) * 0.04;
-          sh.y = Math.min(0.91, hs.y + 0.032);
+          const safe = findSafeExitSpot(state, hs.x, hs.y);
+          sh.x = safe.x;
+          sh.y = safe.y;
+        } else {
+          const safe = depenetrateFromFencesAndPond(sh.x, sh.y, state.fences, state.pond);
+          sh.x = safe.x;
+          sh.y = safe.y;
         }
         sh.tx = sh.x;
         sh.ty = sh.y;
+        sh.waypoints = [];
+        sh.stuckTimer = 0;
         sh.activity = 'happy';
         sh.hopTimer = 0.52;
         sh.shakeTimer = 0.5;
-        sh.stateTimer = 2.0;
+        sh.stateTimer = 1.6;
         sh.moodBubble = null;
         sh.moodBubbleTimer = 0;
       }
@@ -1760,17 +2027,18 @@ export function tickFarmSimulation(
       sh.water = 100;
       sh.happiness = 100;
       if ((sh.swimTimer ?? 0) <= 0) {
-        // Climb out onto the bank near the wooden pier & shake water droplets off wool!
+        // Climb out onto a guaranteed clear dry spot near the wooden pier & shake water off wool!
         sh.swimTimer = 0;
-        sh.x = state.pond.x - state.pond.rx * 1.1;
-        sh.y = state.pond.y + (Math.random() - 0.5) * 0.04;
-        sh.tx = sh.x - 0.03;
+        const safe = findSafeExitSpot(state, state.pond.x - state.pond.rx * 1.12, state.pond.y);
+        sh.x = safe.x;
+        sh.y = safe.y;
+        sh.tx = sh.x;
         sh.ty = sh.y;
         sh.dir = -1;
         sh.activity = 'happy';
         sh.hopTimer = 0.58;
         sh.shakeTimer = 0.95;
-        sh.stateTimer = 2.5;
+        sh.stateTimer = 2.0;
         sh.moodBubble = null;
         sh.moodBubbleTimer = 0;
       } else {
@@ -1788,6 +2056,25 @@ export function tickFarmSimulation(
           sh.y += (dy / dist) * sp;
           if (Math.abs(dx) > 0.0004) sh.dir = dx > 0 ? 1 : -1;
         }
+      }
+      continue;
+    }
+
+    // Continuous gentle depenetration so sheep NEVER get wedged in a fence corner or pond edge!
+    const depen = depenetrateFromFencesAndPond(sh.x, sh.y, state.fences, state.pond);
+    sh.x = depen.x;
+    sh.y = depen.y;
+
+    // Funny Head-Spinning Dizzy State (when player rapidly shakes a sheep back-and-forth!)
+    if ((sh.dizzyTimer ?? 0) > 0) {
+      sh.dizzyTimer = Math.max(0, (sh.dizzyTimer ?? 0) - dt);
+      sh.activity = 'dizzy';
+      sh.waypoints = [];
+      if (sh.dizzyTimer === 0) {
+        sh.shakeTimer = 0.55;
+        sh.hopTimer = 0.36;
+        sh.activity = 'idle';
+        sh.stateTimer = 1.2;
       }
       continue;
     }
@@ -2044,38 +2331,47 @@ export function tickFarmSimulation(
       sh.activity === 'zoomies' ||
       sh.activity === 'homing'
     ) {
+      const bellCombo = Math.max(1, state.bellCombo ?? 1);
+      const homingMult = 3.85 + (bellCombo - 1) * 1.3;
       const frameInterval =
-        sh.activity === 'zoomies' || sh.activity === 'homing'
+        sh.activity === 'homing'
+          ? Math.max(0.036, 0.072 / (1 + (bellCombo - 1) * 0.24))
+          : sh.activity === 'zoomies'
           ? 0.075
           : sh.activity === 'tag'
           ? 0.105
-          : 0.15;
+          : 0.145;
       if (sh.animTimer >= frameInterval) {
         sh.animTimer = 0;
         sh.animFrame = (sh.animFrame + 1) % 4;
       }
 
-      if (sh.activity === 'zoomies' && sh.hopTimer <= 0 && Math.random() < 1.8 * dt) {
-        sh.hopTimer = 0.42;
+      if (
+        (sh.activity === 'zoomies' || (sh.activity === 'homing' && bellCombo >= 2)) &&
+        sh.hopTimer <= 0 &&
+        Math.random() < (sh.activity === 'homing' ? 2.4 : 1.8) * dt
+      ) {
+        sh.hopTimer = 0.36;
       }
 
       const dx = sh.tx - sh.x;
       const dy = sh.ty - sh.y;
       const dist = Math.hypot(dx, dy * 1.8);
-      const baseSpeed = isLamb ? 0.042 : sh.ageYears > 11 ? 0.022 : 0.032;
+      const baseSpeed = isLamb ? 0.044 : sh.ageYears > 11 ? 0.024 : 0.034;
       const mult =
         sh.activity === 'homing'
-          ? 2.85
+          ? homingMult
           : sh.activity === 'zoomies'
-          ? 2.35
+          ? 2.45
           : sh.activity === 'tag'
-          ? 1.65
+          ? 1.7
           : sh.personality === 'calm'
-          ? 0.86
-          : 1.0;
+          ? 0.9
+          : 1.05;
       const step = baseSpeed * mult * dt;
 
-      if (dist <= Math.max(step, 0.004) || sh.stateTimer <= 0) {
+      if (dist <= Math.max(step, 0.0045) || sh.stateTimer <= 0) {
+        sh.stuckTimer = 0;
         // Advance to next waypoint in multi-step smart path!
         if (sh.stateTimer > 0 && sh.waypoints && sh.waypoints.length > 0) {
           const nextWp = sh.waypoints.shift()!;
@@ -2085,7 +2381,7 @@ export function tickFarmSimulation(
           sh.waypoints = [];
           const arrivedHouse =
             sh.activity === 'shelter'
-              ? sheepHouses.find((h) => Math.hypot(h.x - sh.x, h.y - sh.y) < 0.065)
+              ? sheepHouses.find((h) => Math.hypot(h.x - sh.x, h.y - sh.y) < 0.068)
               : undefined;
           if (
             arrivedHouse &&
@@ -2097,78 +2393,138 @@ export function tickFarmSimulation(
             sh.moodBubble = null;
           } else if (sh.activity === 'homing') {
             sh.activity = 'happy';
-            sh.hopTimer = 0.5;
+            sh.hopTimer = 0.48;
             sh.moodBubble = null;
-            sh.stateTimer = 2.4;
+            sh.stateTimer = 1.8;
           } else if (isNight && !sh.isNightOwl) {
             sh.activity = 'sleep';
             sh.stateTimer = 6 + Math.random() * 6;
           } else if (sh.food < 78) {
             sh.activity = 'graze';
-            sh.stateTimer = 3.5 + Math.random() * 3.5;
+            sh.stateTimer = 3.2 + Math.random() * 3.0;
           } else if (sh.water < 78) {
             sh.activity = 'drink';
-            sh.stateTimer = 2.8 + Math.random() * 2;
+            sh.stateTimer = 2.6 + Math.random() * 2;
           } else {
             sh.activity = Math.random() < 0.5 ? 'graze' : 'idle';
-            sh.stateTimer = 2.2 + Math.random() * 4;
+            sh.stateTimer = 1.8 + Math.random() * 3;
           }
         }
       } else {
         const nx = sh.x + (dx / dist) * step;
         const ny = sh.y + (dy / dist) * (step / 1.8);
+        const fenceRad = sh.activity === 'homing' ? 0.011 : 0.016;
         const currentBlocker = findBlockingObstacle(sh.x, sh.y, state.piles);
         const nextBlocker =
           !currentBlocker && sh.activity !== 'homing'
             ? findBlockingObstacle(nx, ny, state.piles)
             : null;
 
-        if (nextBlocker) {
-          sh.waypoints = [];
-          sh.activity = 'idle';
-          sh.stateTimer = 1.6 + Math.random();
-        } else if (
-          !isMoveBlockedByFences(
-            sh.x,
-            sh.y,
-            nx,
-            ny,
-            state.fences,
-            sh.activity === 'homing' ? 0.012 : 0.017
-          ) &&
+        let movedThisFrame = false;
+
+        if (
+          !nextBlocker &&
+          !isMoveBlockedByFences(sh.x, sh.y, nx, ny, state.fences, fenceRad) &&
           !isInsidePond(nx, ny, state.pond, 0.98)
         ) {
-          sh.x = Math.min(0.83, Math.max(0.16, nx));
+          sh.x = Math.min(0.84, Math.max(0.15, nx));
           sh.y = Math.min(0.92, Math.max(0.24, ny));
           if (Math.abs(dx) > 0.0005) sh.dir = dx > 0 ? 1 : -1;
-        } else if (sh.activity === 'homing') {
-          // Tangential slide along fence wall toward open gate — NEVER aborts homing halfway!
-          const slideX = sh.x + Math.sign(dx || 1) * step * 0.9;
-          const slideY = sh.y + Math.sign(dy || 1) * (step / 1.8) * 0.9;
-          if (
-            !isMoveBlockedByFences(sh.x, sh.y, slideX, sh.y, state.fences, 0.012) &&
-            !isInsidePond(slideX, sh.y, state.pond, 0.98)
-          ) {
-            sh.x = Math.min(0.83, Math.max(0.16, slideX));
-            sh.dir = dx >= 0 ? 1 : -1;
-          } else if (
-            !isMoveBlockedByFences(sh.x, sh.y, sh.x, slideY, state.fences, 0.012) &&
-            !isInsidePond(sh.x, slideY, state.pond, 0.98)
-          ) {
-            sh.y = Math.min(0.92, Math.max(0.24, slideY));
-          } else if (sh.waypoints && sh.waypoints.length > 0) {
-            const nextWp = sh.waypoints.shift()!;
-            sh.tx = nextWp.x;
-            sh.ty = nextWp.y;
-          } else {
-            sh.activity = 'idle';
-            sh.stateTimer = 1.0;
-          }
+          movedThisFrame = true;
         } else {
-          // Hit a solid fence or pond shore -> stop immediately, never pass through!
-          sh.waypoints = [];
-          sh.activity = 'idle';
-          sh.stateTimer = 0.8 + Math.random() * 0.8;
+          // Smart Tangential Steering around puddles/drifts, fence corners & pond shores!
+          const dirAng = Math.atan2(dy, dx);
+          for (const deltaAng of [
+            Math.PI * 0.35,
+            -Math.PI * 0.35,
+            Math.PI * 0.52,
+            -Math.PI * 0.52,
+            Math.PI * 0.72,
+            -Math.PI * 0.72,
+          ]) {
+            const tryAng = dirAng + deltaAng;
+            const txStep = sh.x + Math.cos(tryAng) * step * 0.95;
+            const tyStep = sh.y + Math.sin(tryAng) * (step / 1.8) * 0.95;
+            if (
+              txStep >= 0.15 &&
+              txStep <= 0.84 &&
+              tyStep >= 0.24 &&
+              tyStep <= 0.92 &&
+              !isInsidePond(txStep, tyStep, state.pond, 0.99) &&
+              !isMoveBlockedByFences(sh.x, sh.y, txStep, tyStep, state.fences, fenceRad) &&
+              (sh.activity === 'homing' || !findBlockingObstacle(txStep, tyStep, state.piles))
+            ) {
+              sh.x = txStep;
+              sh.y = tyStep;
+              if (Math.abs(Math.cos(tryAng)) > 0.15) {
+                sh.dir = Math.cos(tryAng) >= 0 ? 1 : -1;
+              }
+              movedThisFrame = true;
+              break;
+            }
+          }
+        }
+
+        // Anti-Stuck Progress Watchdog: guarantees 0% chance of ever stalling in a corner!
+        if (sh.lastProgressX === undefined || sh.lastProgressY === undefined) {
+          sh.lastProgressX = sh.x;
+          sh.lastProgressY = sh.y;
+          sh.stuckTimer = 0;
+        }
+        sh.stuckTimer = (sh.stuckTimer ?? 0) + dt;
+        if (!movedThisFrame || sh.stuckTimer >= 0.68) {
+          const progressed = Math.hypot(
+            sh.x - (sh.lastProgressX ?? sh.x),
+            sh.y - (sh.lastProgressY ?? sh.y)
+          );
+          sh.lastProgressX = sh.x;
+          sh.lastProgressY = sh.y;
+          sh.stuckTimer = 0;
+
+          if (!movedThisFrame || progressed < 0.004) {
+            const nudged = depenetrateFromFencesAndPond(sh.x, sh.y, state.fences, state.pond);
+            sh.x = nudged.x;
+            sh.y = nudged.y;
+
+            if (sh.activity === 'homing') {
+              const g =
+                state.fences.find((f) => f.isGate && f.gateOpen) ??
+                state.fences.find((f) => f.isGate);
+              const finalGoal =
+                sh.waypoints && sh.waypoints.length > 0
+                  ? sh.waypoints[sh.waypoints.length - 1]
+                  : { x: 0.302, y: 0.675 };
+              const reChain = computeSmartPath(
+                sh.x,
+                sh.y,
+                finalGoal.x,
+                finalGoal.y,
+                state.fences,
+                state.pond
+              );
+              if (reChain && reChain.length > 0) {
+                sh.tx = reChain[0].x;
+                sh.ty = reChain[0].y;
+                sh.waypoints = reChain.slice(1);
+              } else if (g) {
+                const gx = (g.x1 + g.x2) / 2;
+                const gy = (g.y1 + g.y2) / 2;
+                sh.tx = gx;
+                sh.ty = sh.y > gy ? Math.min(0.92, gy + 0.05) : Math.max(0.25, gy - 0.05);
+                sh.waypoints = [{ x: gx, y: gy - 0.05 }, finalGoal];
+              }
+            } else if (sh.waypoints && sh.waypoints.length > 0) {
+              const nextWp = sh.waypoints.shift()!;
+              sh.tx = nextWp.x;
+              sh.ty = nextWp.y;
+            } else {
+              // Immediately pick a clean local stroll spot instead of standing frozen!
+              const safe = findSafeExitSpot(state, sh.x, sh.y);
+              sh.tx = safe.x;
+              sh.ty = safe.y;
+              sh.stateTimer = Math.min(sh.stateTimer, 1.8);
+            }
+          }
         }
       }
     } else if (sh.activity === 'graze') {
@@ -2506,6 +2862,8 @@ export function tickFarmSimulation(
   // Animals NEVER emit autonomous sounds on their own — sounds happen strictly on direct user interaction!
   cat.moodBubble = null;
   cat.moodBubbleTimer = 0;
+  cat.food = Math.max(15, (cat.food ?? 90) - 0.024 * dt);
+  cat.water = Math.max(15, (cat.water ?? 90) - 0.028 * dt);
 
   if (cat.pose === 'vet') {
     cat.vetVisitTimer = (cat.vetVisitTimer ?? 0) - dt;
@@ -2515,14 +2873,15 @@ export function tickFarmSimulation(
       cat.vetClinicId = null;
       cat.bandageTimer = 75;
       if (vc) {
-        cat.x = vc.x + 0.02;
-        cat.y = Math.min(0.91, vc.y + 0.038);
+        const safe = findSafeExitSpot(state, vc.x, vc.y);
+        cat.x = safe.x;
+        cat.y = safe.y;
       }
       cat.tx = cat.x;
       cat.ty = cat.y;
       cat.pose = 'blep';
       cat.hopTimer = 0.5;
-      cat.stateTimer = 4.0;
+      cat.stateTimer = 3.2;
       events.vetDone = true;
     }
   } else if (cat.pose === 'house_sleep') {
@@ -2533,83 +2892,152 @@ export function tickFarmSimulation(
       cat.houseObjId = null;
       cat.houseTimer = 0;
       if (ch) {
-        cat.x = ch.x + 0.025;
-        cat.y = Math.min(0.91, ch.y + 0.028);
+        const safe = findSafeExitSpot(state, ch.x, ch.y);
+        cat.x = safe.x;
+        cat.y = safe.y;
       }
       cat.tx = cat.x;
       cat.ty = cat.y;
       cat.pose = 'blep';
       cat.hopTimer = 0.45;
-      cat.stateTimer = 4.0;
+      cat.stateTimer = 3.2;
     }
   } else if (cat.pose === 'puffed_flee') {
-    // High-speed arched-back spiky-fur escape from water!
+    // Lightning-fast arched-back spiky-fur rocket dash out of the pond!
     cat.puffedTimer = (cat.puffedTimer ?? 0) - dt;
     const dx = cat.tx - cat.x;
     const dy = cat.ty - cat.y;
     const dist = Math.hypot(dx, dy);
-    const speed = 0.16 * dt;
-    if (dist > 0.008) {
+    const speed = 0.4 * dt;
+    if (dist > 0.006) {
       const nx = cat.x + (dx / dist) * Math.min(dist, speed);
       const ny = cat.y + (dy / dist) * Math.min(dist, speed);
       if (
-        isInsidePond(cat.x, cat.y, state.pond, 1.05) ||
+        isInsidePond(cat.x, cat.y, state.pond, 1.08) ||
         !isMoveBlockedByFences(cat.x, cat.y, nx, ny, state.fences, 0.015)
       ) {
-        cat.x = Math.min(0.83, Math.max(0.17, nx));
+        cat.x = Math.min(0.84, Math.max(0.16, nx));
         cat.y = Math.min(0.91, Math.max(0.25, ny));
         cat.dir = dx >= 0 ? 1 : -1;
       }
     }
-    if ((cat.puffedTimer ?? 0) <= 0) {
+    const reachedDryBank = !isInsidePond(cat.x, cat.y, state.pond, 1.08) && dist <= 0.015;
+    if ((cat.puffedTimer ?? 0) <= 0 || (reachedDryBank && (cat.puffedTimer ?? 0) < 0.62)) {
       cat.puffedTimer = 0;
+      cat.hopTimer = 0.28;
       cat.pose = 'loaf';
-      cat.stateTimer = 4.5;
+      cat.stateTimer = 2.8;
+    }
+  } else if ((cat.dizzyTimer ?? 0) > 0) {
+    // Funny head-spinning dizzy recovery after rapid shaking!
+    const free = depenetrateFromFencesAndPond(cat.x, cat.y, state.fences, state.pond);
+    cat.x = free.x;
+    cat.y = free.y;
+    cat.dizzyTimer = Math.max(0, (cat.dizzyTimer ?? 0) - dt);
+    cat.pose = 'dizzy';
+    cat.waypoints = [];
+    if (cat.dizzyTimer === 0) {
+      cat.hopTimer = 0.36;
+      cat.pose = 'blep';
+      cat.stateTimer = 2.2;
     }
   } else if (cat.pose === 'drink') {
+    const bowl = state.objects.find(
+      (o) =>
+        o.itemId === 'catWaterBowl' &&
+        !o.frozen &&
+        (o.supply ?? 0) > 1 &&
+        Math.hypot(o.x - cat.x, o.y - cat.y) < 0.065
+    );
+    if (bowl && bowl.supply) {
+      bowl.supply = Math.max(0, bowl.supply - 1.4 * dt);
+      cat.water = Math.min(100, (cat.water ?? 80) + 12 * dt);
+    } else {
+      cat.water = Math.min(100, (cat.water ?? 80) + 6 * dt);
+    }
     cat.stateTimer -= dt;
     if (cat.stateTimer <= 0) {
       cat.pose = 'blep';
-      cat.stateTimer = 3.5;
+      cat.stateTimer = 3.0;
+    }
+  } else if (cat.pose === 'eat') {
+    const bowl = state.objects.find(
+      (o) =>
+        o.itemId === 'catFoodBowl' &&
+        (o.supply ?? 0) > 1 &&
+        Math.hypot(o.x - cat.x, o.y - cat.y) < 0.065
+    );
+    if (bowl && bowl.supply) {
+      bowl.supply = Math.max(0, bowl.supply - 1.5 * dt);
+      cat.food = Math.min(100, (cat.food ?? 80) + 12 * dt);
+    } else {
+      cat.food = Math.min(100, (cat.food ?? 80) + 6 * dt);
+    }
+    cat.stateTimer -= dt;
+    if (cat.stateTimer <= 0) {
+      cat.pose = 'loaf';
+      cat.stateTimer = 3.2;
     }
   } else {
+    const free = depenetrateFromFencesAndPond(cat.x, cat.y, state.fences, state.pond);
+    cat.x = free.x;
+    cat.y = free.y;
+
     cat.stateTimer -= dt;
     if (cat.pose === 'walk' || cat.pose === 'play') {
       const dx = cat.tx - cat.x;
       const dy = cat.ty - cat.y;
       const dist = Math.hypot(dx, dy * 1.6);
-      const speed = (cat.pose === 'play' ? 0.05 : 0.032) * dt;
-      if (dist <= speed || cat.stateTimer <= 0) {
+      const speed = (cat.pose === 'play' ? 0.054 : 0.036) * dt;
+      if (dist <= Math.max(speed, 0.004) || cat.stateTimer <= 0) {
+        cat.stuckTimer = 0;
         if (cat.stateTimer > 0 && cat.waypoints && cat.waypoints.length > 0) {
           const nextWp = cat.waypoints.shift()!;
           cat.tx = nextWp.x;
           cat.ty = nextWp.y;
         } else {
           cat.waypoints = [];
+          const nearFoodBowl = state.objects.find(
+            (o) =>
+              o.itemId === 'catFoodBowl' &&
+              (o.supply ?? 0) > 3 &&
+              Math.hypot(o.x - cat.x, o.y - cat.y) < 0.048
+          );
+          const nearWaterBowl = state.objects.find(
+            (o) =>
+              o.itemId === 'catWaterBowl' &&
+              !o.frozen &&
+              (o.supply ?? 0) > 3 &&
+              Math.hypot(o.x - cat.x, o.y - cat.y) < 0.048
+          );
           const nearCatHouse = catHouses.find(
             (h) => Math.hypot(h.x - cat.x, h.y - cat.y) < 0.058
           );
           const roll = Math.random();
-          if (nearCatHouse && Math.random() < 0.65) {
+          if (nearWaterBowl && (cat.water ?? 90) < 82) {
+            cat.dir = nearWaterBowl.x >= cat.x ? 1 : -1;
+            cat.pose = 'drink';
+            cat.stateTimer = 3.6;
+          } else if (nearFoodBowl && (cat.food ?? 90) < 82) {
+            cat.dir = nearFoodBowl.x >= cat.x ? 1 : -1;
+            cat.pose = 'eat';
+            cat.stateTimer = 3.6;
+          } else if (nearCatHouse && Math.random() < 0.65) {
             cat.pose = 'house_sleep';
             cat.houseObjId = nearCatHouse.id;
             cat.houseTimer = 14 + Math.random() * 8;
-            cat.moodBubble = 'мур~ ♥';
-            cat.moodBubbleTimer = 3.5;
           } else if (isNight && Math.random() < 0.55) {
             cat.pose = 'sleep';
-            cat.moodBubble = 'мур~';
-            cat.moodBubbleTimer = 3;
-            cat.stateTimer = 7 + Math.random() * 7;
+            cat.stateTimer = 7 + Math.random() * 6;
           } else if (roll < 0.34) {
             cat.pose = 'blep';
-            cat.stateTimer = 4 + Math.random() * 4;
+            cat.stateTimer = 3.5 + Math.random() * 3.5;
           } else if (roll < 0.62) {
             cat.pose = 'loaf';
-            cat.stateTimer = 5 + Math.random() * 5;
+            cat.stateTimer = 4 + Math.random() * 4;
           } else {
             cat.pose = 'sprawl';
-            cat.stateTimer = 4.5 + Math.random() * 4;
+            cat.stateTimer = 4 + Math.random() * 3.5;
           }
 
           if (
@@ -2620,8 +3048,6 @@ export function tickFarmSimulation(
           ) {
             cat.flowerGiftCooldown = 240;
             spawnWildFlower(state, 'melissa_blossom', cat.x + 0.03 * cat.dir, cat.y + 0.01);
-            cat.moodBubble = '🌸';
-            cat.moodBubbleTimer = 4;
             if (tStrings.melissaGift && tStrings.flowerNames) {
               events.toasts.push(
                 tStrings.melissaGift(cat.name, tStrings.flowerNames.melissa_blossom.name)
@@ -2632,28 +3058,82 @@ export function tickFarmSimulation(
       } else {
         const nx = cat.x + (dx / dist) * speed;
         const ny = cat.y + (dy / dist) * (speed / 1.6);
+        let catMoved = false;
         if (
           !isMoveBlockedByFences(cat.x, cat.y, nx, ny, state.fences, 0.015) &&
-          !isInsidePond(nx, ny, state.pond, 1.0)
+          !isInsidePond(nx, ny, state.pond, 1.01)
         ) {
-          cat.x = Math.min(0.83, Math.max(0.17, nx));
+          cat.x = Math.min(0.84, Math.max(0.16, nx));
           cat.y = Math.min(0.91, Math.max(0.25, ny));
           if (Math.abs(dx) > 0.0005) cat.dir = dx > 0 ? 1 : -1;
+          catMoved = true;
         } else {
-          cat.waypoints = [];
-          cat.pose = 'loaf';
-          cat.stateTimer = 2.2;
+          const dirAng = Math.atan2(dy, dx);
+          for (const dAng of [Math.PI * 0.4, -Math.PI * 0.4, Math.PI * 0.6, -Math.PI * 0.6]) {
+            const tryA = dirAng + dAng;
+            const cxStep = cat.x + Math.cos(tryA) * speed;
+            const cyStep = cat.y + Math.sin(tryA) * (speed / 1.6);
+            if (
+              cxStep >= 0.16 &&
+              cxStep <= 0.84 &&
+              cyStep >= 0.25 &&
+              cyStep <= 0.91 &&
+              !isInsidePond(cxStep, cyStep, state.pond, 1.01) &&
+              !isMoveBlockedByFences(cat.x, cat.y, cxStep, cyStep, state.fences, 0.015)
+            ) {
+              cat.x = cxStep;
+              cat.y = cyStep;
+              catMoved = true;
+              break;
+            }
+          }
+        }
+
+        cat.stuckTimer = (cat.stuckTimer ?? 0) + dt;
+        if (!catMoved || cat.stuckTimer >= 0.7) {
+          const prog = Math.hypot(
+            cat.x - (cat.lastProgressX ?? cat.x),
+            cat.y - (cat.lastProgressY ?? cat.y)
+          );
+          cat.lastProgressX = cat.x;
+          cat.lastProgressY = cat.y;
+          cat.stuckTimer = 0;
+          if (!catMoved || prog < 0.0035) {
+            if (cat.waypoints && cat.waypoints.length > 0) {
+              const nextWp = cat.waypoints.shift()!;
+              cat.tx = nextWp.x;
+              cat.ty = nextWp.y;
+            } else {
+              cat.waypoints = [];
+              cat.pose = 'blep';
+              cat.stateTimer = 1.6;
+            }
+          }
         }
       }
     } else if (cat.stateTimer <= 0) {
       let tx = 0.22 + Math.random() * 0.56;
       let ty = 0.34 + Math.random() * 0.52;
-      // ~30% chance Melissa visits her Cat House / Cat Tree Tower on her own, ~70% roams & naps outdoors!
-      if (catHouses.length > 0 && Math.random() < 0.3) {
+
+      const catWaterBowl = state.objects.find(
+        (o) => o.itemId === 'catWaterBowl' && !o.frozen && (o.supply ?? 0) > 4
+      );
+      const catFoodBowl = state.objects.find(
+        (o) => o.itemId === 'catFoodBowl' && (o.supply ?? 0) > 4
+      );
+
+      // 1. Seek her own Cat Water Bowl or Cat Food Bowl when thirsty/hungry!
+      if ((cat.water ?? 90) < 70 && catWaterBowl) {
+        tx = catWaterBowl.x - 0.022;
+        ty = Math.min(0.9, catWaterBowl.y + 0.008);
+      } else if ((cat.food ?? 90) < 70 && catFoodBowl) {
+        tx = catFoodBowl.x - 0.022;
+        ty = Math.min(0.9, catFoodBowl.y + 0.008);
+      } else if (catHouses.length > 0 && Math.random() < 0.28) {
         const ch = catHouses[Math.floor(Math.random() * catHouses.length)];
         tx = ch.x;
         ty = Math.min(0.9, ch.y + 0.02);
-      } else if (isNight && Math.random() < 0.6) {
+      } else if (isNight && Math.random() < 0.58) {
         const warmSpot =
           state.objects.find((o) => o.itemId === 'lantern' || o.itemId === 'vetClinic') ?? null;
         if (warmSpot) {
@@ -2676,8 +3156,11 @@ export function tickFarmSimulation(
         cat.pose = Math.random() < 0.32 ? 'play' : 'walk';
         cat.stateTimer = 5 + chain.length * 2.5;
       } else {
-        cat.pose = Math.random() < 0.5 ? 'blep' : 'sprawl';
-        cat.stateTimer = 3.5;
+        const safe = findSafeExitSpot(state, cat.x, cat.y);
+        cat.tx = safe.x;
+        cat.ty = safe.y;
+        cat.pose = 'walk';
+        cat.stateTimer = 2.8;
       }
     }
   }

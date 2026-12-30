@@ -30,6 +30,9 @@ export function getObjectFootprint(itemId: string): { rx: number; ry: number } {
   if (itemId === 'lantern' || itemId === 'farmBell') {
     return { rx: 0.024, ry: 0.02 };
   }
+  if (itemId === 'catFoodBowl' || itemId === 'catWaterBowl') {
+    return { rx: 0.021, ry: 0.016 };
+  }
   if (itemId === 'flower_0' || itemId === 'flower_2') {
     return { rx: 0.018, ry: 0.015 };
   }
@@ -83,6 +86,22 @@ export const SHOP_ITEMS: ShopCatalogItem[] = [
     spriteKey: 'custom:hayFeeder',
     widthRatio: 0.048,
     priceCoins: 22,
+    unlockWool: 0,
+  },
+  {
+    id: 'catFoodBowl',
+    category: 'utility',
+    spriteKey: 'custom:catFoodBowl',
+    widthRatio: 0.036,
+    priceCoins: 14,
+    unlockWool: 0,
+  },
+  {
+    id: 'catWaterBowl',
+    category: 'utility',
+    spriteKey: 'custom:catWaterBowl',
+    widthRatio: 0.036,
+    priceCoins: 14,
     unlockWool: 0,
   },
   {
