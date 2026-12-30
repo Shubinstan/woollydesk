@@ -10,6 +10,8 @@ interface SheepCardProps {
   herbalTreats: number;
   t: TranslationDict;
   onPet: () => void;
+  onRescue: () => void;
+  onEncourageRomance: () => void;
   onShear: () => void;
   onCycleSweater: () => void;
   onCycleAccessory: () => void;
@@ -35,6 +37,8 @@ export const SheepCard: React.FC<SheepCardProps> = ({
   herbalTreats,
   t,
   onPet,
+  onRescue,
+  onEncourageRomance,
   onShear,
   onCycleSweater,
   onCycleAccessory,
@@ -80,13 +84,30 @@ export const SheepCard: React.FC<SheepCardProps> = ({
 
   const partner = sheep.partnerId
     ? allSheep.find((s) => s.id === sheep.partnerId)
+    : sheep.exclusivePartnerName
+    ? allSheep.find(
+        (s) => s.name.toLowerCase() === sheep.exclusivePartnerName?.toLowerCase()
+      )
     : undefined;
+
+  const eweInPair =
+    sheep.gender === 'ewe'
+      ? sheep
+      : partner && partner.gender === 'ewe'
+      ? partner
+      : undefined;
+  const pairExpecting = Boolean(eweInPair?.isPregnant);
+  const pairPregPct = Math.max(
+    1,
+    Math.min(99, Math.round((eweInPair?.pregnancyProgress ?? 0) * 100))
+  );
+  const canEncourageRomance = !isLamb && Boolean(partner) && !pairExpecting;
 
   const screenX = Math.min(
     window.innerWidth - 195,
     Math.max(195, sheep.x * window.innerWidth)
   );
-  const screenY = Math.max(225, sheep.y * window.innerHeight - 62);
+  const screenY = Math.max(245, sheep.y * window.innerHeight - 62);
 
   const canShear = !isLamb && sheep.wool >= 50;
   const woolYield = sheep.wool >= 85 ? 5 : 3;
@@ -105,7 +126,7 @@ export const SheepCard: React.FC<SheepCardProps> = ({
       onPointerDown={(e) => e.stopPropagation()}
     >
       <div className="wd-sc-title">
-        {sheep.name} · {moodText}
+        {sheep.name} {sheep.isNightOwl ? '🌙 ' : ''}· {moodText}
       </div>
       <div className="wd-sc-sub">
         {colorLabel} {genderLabel} · {stageLabel} · {formatSheepAge(sheep.ageYears, t)} ·{' '}
@@ -115,9 +136,52 @@ export const SheepCard: React.FC<SheepCardProps> = ({
         <div className="wd-sc-sub">
           {sheep.motherName ? `${t.mother}: ${sheep.motherName}` : ''}
           {sheep.motherName && partner ? ' · ' : ''}
-          {partner ? `♥ ${t.partner}: ${partner.name}` : ''}
+          {partner
+            ? sheep.exclusivePartnerName
+              ? t.soulmateBadge(partner.name)
+              : `♥ ${t.partner}: ${partner.name}`
+            : ''}
           {(sheep.motherName || partner) && sheep.accessory ? ' · ' : ''}
           {sheep.accessory ? `🎀 ${t.accessories[sheep.accessory]}` : ''}
+        </div>
+      )}
+
+      {(sheep.mishap || sheep.isPregnant || isLamb) && (
+        <div className="wd-sc-status-list">
+          {sheep.mishap && (
+            <div className="wd-sc-mishap-banner">
+              <span>⚠️ {t.mishapLabels[sheep.mishap]}</span>
+              <button type="button" className="wd-sc-btn primary" onClick={onRescue}>
+                🛟 {t.helpMishapBtn}
+              </button>
+            </div>
+          )}
+
+          {sheep.isPregnant && (
+            <div className="wd-sc-preg-pill">
+              <span>{t.expectingLamb(pairPregPct)}</span>
+              <div className="wd-sc-preg-track">
+                <div className="wd-sc-preg-fill" style={{ width: `${pairPregPct}%` }} />
+              </div>
+            </div>
+          )}
+
+          {isLamb && (
+            <div className="wd-sc-preg-pill" style={{ background: '#F2F8EC' }}>
+              <span>
+                🌱 {t.lamb} ({Math.min(99, Math.max(2, Math.round(sheep.ageYears * 100)))}%)
+              </span>
+              <div className="wd-sc-preg-track" style={{ background: 'rgba(105, 179, 88, 0.18)' }}>
+                <div
+                  className="wd-sc-preg-fill"
+                  style={{
+                    width: `${Math.min(99, Math.max(4, Math.round(sheep.ageYears * 100)))}%`,
+                    background: '#69B358',
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -184,9 +248,21 @@ export const SheepCard: React.FC<SheepCardProps> = ({
       </div>
 
       <div className="wd-sc-actions">
+        {sheep.mishap && (
+          <button type="button" className="wd-sc-btn primary" onClick={onRescue}>
+            🛟 {t.helpMishapBtn}
+          </button>
+        )}
+
         <button type="button" className="wd-sc-btn" onClick={onPet}>
           ♥ {t.pet}
         </button>
+
+        {canEncourageRomance && (
+          <button type="button" className="wd-sc-btn" onClick={onEncourageRomance}>
+            💕 {t.romanceBtn}
+          </button>
+        )}
 
         {canShear && (
           <button type="button" className="wd-sc-btn primary" onClick={onShear}>

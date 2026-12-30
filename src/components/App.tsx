@@ -10,7 +10,9 @@ import {
 import { resolveLanguage, TRANSLATIONS } from '../i18n/translations';
 import {
   applyOfflineCatchup,
+  build25DPenFences,
   buildSmoothStarterPaths,
+  canSheepPairTogether,
   createInitialFarmState,
   createMelissaCat,
   createSheep,
@@ -23,6 +25,8 @@ import {
   isDarkFleece,
   pickGardenSeedFlower,
   pickNewSheepName,
+  rescueSheepFromMishap,
+  routeThroughOpenGate,
   spawnWildFlower,
   tickFarmSimulation,
   uid,
@@ -73,9 +77,9 @@ export const App: React.FC = () => {
       if ((saved.settings.language as string) === 'ru') {
         saved.settings.language = 'system';
       }
-      // Smoothly upgrade v1/v2 saves to v3 (adds Melissa cat, smooth circle-free garden path,
-      // starter Veterinary Cottage, Garden Bed, Pasture Bell, Herbarium & living weather cycle!)
-      if ((saved.version ?? 1) < 3) {
+      // Smoothly upgrade v1/v2/v3 saves to v4 (2.5D trapezoid pen, redesigned cottage & raised planter,
+      // strict fence collision, exclusive Vitalii <-> Diana soulmate bond, Night Owls & rarer flowers!)
+      if ((saved.version ?? 1) < 4) {
         const isOnlinePagesDemo =
           typeof window !== 'undefined' &&
           !window.webkit?.messageHandlers?.woollyNative &&
@@ -83,56 +87,113 @@ export const App: React.FC = () => {
         const freshLayout = createInitialFarmState(saved.settings);
         const existingObjs = [...saved.objects];
 
-        if (!existingObjs.some((o) => o.itemId === 'vetClinic')) {
+        const vetObj = existingObjs.find((o) => o.itemId === 'vetClinic');
+        if (!vetObj) {
           existingObjs.push({
             id: uid('obj'),
             itemId: 'vetClinic',
             category: 'building',
-            x: 0.35,
-            y: 0.41,
+            x: 0.34,
+            y: 0.38,
           });
+        } else if (Math.hypot(vetObj.x - 0.35, vetObj.y - 0.41) < 0.05) {
+          vetObj.x = 0.34;
+          vetObj.y = 0.38;
         }
-        if (!existingObjs.some((o) => o.itemId === 'gardenPlot')) {
+
+        const gardenObj = existingObjs.find((o) => o.itemId === 'gardenPlot');
+        if (!gardenObj) {
           existingObjs.push({
             id: uid('obj'),
             itemId: 'gardenPlot',
             category: 'utility',
-            x: 0.48,
-            y: 0.49,
+            x: 0.485,
+            y: 0.445,
             gardenSlots: [
-              { flowerId: 'meadow_daisy', growth: 1.0, watered: true },
-              { flowerId: 'royal_lavender', growth: 0.65, watered: true },
+              { flowerId: 'meadow_daisy', growth: 0.85, watered: true },
+              { flowerId: 'royal_lavender', growth: 0.45, watered: true },
               { flowerId: null, growth: 0, watered: false },
             ],
           });
+        } else if (Math.hypot(gardenObj.x - 0.48, gardenObj.y - 0.49) < 0.06) {
+          gardenObj.x = 0.485;
+          gardenObj.y = 0.445;
         }
-        if (!existingObjs.some((o) => o.itemId === 'farmBell')) {
+
+        const bellObj = existingObjs.find((o) => o.itemId === 'farmBell');
+        if (!bellObj) {
           existingObjs.push({
             id: uid('obj'),
             itemId: 'farmBell',
             category: 'utility',
-            x: 0.34,
-            y: 0.855,
+            x: 0.252,
+            y: 0.9,
           });
+        } else if (
+          Math.hypot(bellObj.x - 0.34, bellObj.y - 0.855) < 0.07 ||
+          Math.hypot(bellObj.x - 0.242, bellObj.y - 0.875) < 0.04
+        ) {
+          bellObj.x = 0.252;
+          bellObj.y = 0.9;
         }
+
+        const migratedSheep = saved.sheep.map((s) => ({
+          ...s,
+          x: Math.min(0.81, Math.max(0.18, s.x)),
+          tx: Math.min(0.81, Math.max(0.18, s.tx)),
+          mishap: null,
+          mishapTimer: 0,
+          shakeTimer: 0,
+          isNightOwl:
+            s.isNightOwl ??
+            (s.name.toLowerCase() === 'biscuit' || s.personality === 'curious'),
+        }));
+
+        // Enforce Vitalii <-> Diana 100% exclusive soulmate bond!
+        const vitaliiSheep = migratedSheep.find((s) =>
+          ['vitalii', 'виталий', 'віталій'].includes(s.name.trim().toLowerCase())
+        );
+        const dianaSheep = migratedSheep.find((s) =>
+          ['diana', 'диана', 'діана'].includes(s.name.trim().toLowerCase())
+        );
+        if (vitaliiSheep && dianaSheep) {
+          vitaliiSheep.exclusivePartnerName = dianaSheep.name;
+          dianaSheep.exclusivePartnerName = vitaliiSheep.name;
+          vitaliiSheep.partnerId = dianaSheep.id;
+          dianaSheep.partnerId = vitaliiSheep.id;
+          for (const other of migratedSheep) {
+            if (other.id !== vitaliiSheep.id && other.id !== dianaSheep.id) {
+              if (
+                other.partnerId === vitaliiSheep.id ||
+                other.partnerId === dianaSheep.id
+              ) {
+                other.partnerId = undefined;
+              }
+            }
+          }
+        }
+
+        const upgradedFences =
+          !saved.fences || saved.fences.length <= 6
+            ? build25DPenFences()
+            : saved.fences;
 
         const migrated: FarmState = {
           ...saved,
-          version: 3,
+          version: 4,
           pond: freshLayout.pond,
-          fences: (saved.version ?? 1) < 2 ? freshLayout.fences : saved.fences,
-          paths: buildSmoothStarterPaths(),
+          fences: upgradedFences,
+          paths:
+            !saved.paths || saved.paths.length <= 28
+              ? buildSmoothStarterPaths()
+              : saved.paths,
           flowerSeeds: saved.flowerSeeds ?? 4,
           unlockedAccessories: saved.unlockedAccessories ?? ['scarf_red', 'flower_crown'],
           herbarium: saved.herbarium ?? { meadow_daisy: 1 },
-          wildFlowers: saved.wildFlowers ?? freshLayout.wildFlowers,
+          wildFlowers: (saved.wildFlowers ?? []).slice(0, 1),
           weatherCycle: saved.weatherCycle ?? freshLayout.weatherCycle,
           cat: saved.cat ?? createMelissaCat(isOnlinePagesDemo),
-          sheep: saved.sheep.map((s) => ({
-            ...s,
-            x: Math.min(0.81, Math.max(0.18, s.x)),
-            tx: Math.min(0.81, Math.max(0.18, s.tx)),
-          })),
+          sheep: migratedSheep,
           objects: existingObjs.map((o) => ({
             ...o,
             x: Math.min(0.81, Math.max(0.18, o.x)),
@@ -292,6 +353,9 @@ export const App: React.FC = () => {
             memory: curT.memoryToast,
             melissaGift: curT.melissaGiftToast,
             flowerNames: curT.flowers,
+            lambGrewUp: curT.lambGrewUpToast,
+            mishapStarted: curT.mishapStartedToast,
+            mishapLabels: curT.mishapLabels,
           });
           if (ev.newSpirits.length > 0) {
             spiritsRef.current.push(...ev.newSpirits);
@@ -455,9 +519,13 @@ export const App: React.FC = () => {
     st.cat.moodBubbleTimer = 2.8;
     farmSound.purrMeow();
 
-    // Chance for Melissa to immediately reveal a rare Melissa Blossom when affectionately petted!
-    if (st.cat.flowerGiftCooldown <= 0 && (st.wildFlowers?.length ?? 0) < 6) {
-      st.cat.flowerGiftCooldown = 75;
+    // Rarer, special chance for Melissa to gift a Melissa Blossom when affectionately petted!
+    if (
+      st.cat.flowerGiftCooldown <= 0 &&
+      (st.wildFlowers?.length ?? 0) < 2 &&
+      Math.random() < 0.28
+    ) {
+      st.cat.flowerGiftCooldown = 240;
       spawnWildFlower(st, 'melissa_blossom', st.cat.x + 0.035, st.cat.y + 0.015);
       pushToast(
         tRef.current.melissaGiftToast(st.cat.name, tRef.current.flowers.melissa_blossom.name)
@@ -465,6 +533,85 @@ export const App: React.FC = () => {
     }
     commitMutation(true);
   }, [commitMutation, pushToast]);
+
+  const handleRescueSheep = useCallback(
+    (sheepId: string) => {
+      const st = stateRef.current;
+      const sh = st.sheep.find((s) => s.id === sheepId);
+      if (!sh || !sh.mishap) return;
+      if (rescueSheepFromMishap(st, sh)) {
+        farmSound.chime();
+        farmSound.bleat(sh.ageYears < 1);
+        pushToast(tRef.current.mishapSavedToast(sh.name));
+        commitMutation(true);
+      }
+    },
+    [commitMutation, pushToast]
+  );
+
+  const handleEncourageRomance = useCallback(
+    (sheepId: string) => {
+      const st = stateRef.current;
+      const sh = st.sheep.find((s) => s.id === sheepId);
+      if (!sh || sh.ageYears < 1) return;
+
+      const partner = sh.partnerId
+        ? st.sheep.find((p) => p.id === sh.partnerId)
+        : sh.exclusivePartnerName
+        ? st.sheep.find(
+            (p) => p.name.toLowerCase() === sh.exclusivePartnerName?.toLowerCase()
+          )
+        : undefined;
+
+      if (!partner || !canSheepPairTogether(sh, partner)) return;
+
+      sh.partnerId = partner.id;
+      partner.partnerId = sh.id;
+
+      // Bring the bonded pair nose-to-nose (respecting closed fences!)
+      const meetX = (sh.x + partner.x) / 2;
+      const meetY = (sh.y + partner.y) / 2;
+      const wpA = routeThroughOpenGate(sh.x, sh.y, meetX - 0.02, meetY, st.fences);
+      const wpB = routeThroughOpenGate(partner.x, partner.y, meetX + 0.02, meetY, st.fences);
+      if (wpA) {
+        sh.tx = wpA.x;
+        sh.ty = wpA.y;
+        sh.activity = 'walk';
+        sh.stateTimer = 3.5;
+      }
+      if (wpB) {
+        partner.tx = wpB.x;
+        partner.ty = wpB.y;
+        partner.activity = 'walk';
+        partner.stateTimer = 3.5;
+      }
+      sh.dir = partner.x >= sh.x ? 1 : -1;
+      partner.dir = sh.x >= partner.x ? 1 : -1;
+      sh.hopTimer = 0.55;
+      partner.hopTimer = 0.55;
+      sh.happiness = 100;
+      partner.happiness = 100;
+      sh.moodBubble = '💕';
+      sh.moodBubbleTimer = 4.0;
+      partner.moodBubble = '💕';
+      partner.moodBubbleTimer = 4.0;
+
+      const ewe = sh.gender === 'ewe' ? sh : partner;
+      if (
+        st.settings.lambsEnabled &&
+        st.sheep.length < st.settings.populationLimit &&
+        !ewe.isPregnant
+      ) {
+        ewe.isPregnant = true;
+        ewe.pregnancyProgress = 0.06;
+      }
+
+      farmSound.chime();
+      farmSound.bleat(false);
+      commitMutation(true);
+    },
+    [commitMutation]
+  );
 
   const handlePetSheep = useCallback(
     (sheepId: string) => {
@@ -500,15 +647,19 @@ export const App: React.FC = () => {
       sh.stateTimer = 1.8;
       sh.moodBubble = '♥';
       sh.moodBubbleTimer = 3.0;
+      if (sh.mishap === 'sneezing_cold') {
+        rescueSheepFromMishap(st, sh);
+        pushToast(tRef.current.mishapSavedToast(sh.name));
+      }
       farmSound.crunch();
       farmSound.bleat(sh.ageYears < 1);
 
-      if (Math.random() < 0.45) {
+      if (Math.random() < 0.14) {
         spawnWildFlower(st, 'sweet_clover', sh.x + 0.03, sh.y + 0.01);
       }
       commitMutation(true);
     },
-    [commitMutation]
+    [commitMutation, pushToast]
   );
 
   const handleShearSheep = useCallback(
@@ -604,22 +755,33 @@ export const App: React.FC = () => {
           commitMutation(true);
         }
       } else if (obj.itemId === 'farmBell') {
-        // Call all sheep home toward the pasture gate!
+        // Call all sheep home toward the pasture gate (routing cleanly through open gates only!)
         farmSound.bell();
         for (const sh of st.sheep) {
-          sh.tx = Math.min(0.41, Math.max(0.2, obj.x + (Math.random() - 0.5) * 0.14));
-          sh.ty = Math.min(0.82, Math.max(0.58, obj.y - 0.08 + (Math.random() - 0.5) * 0.1));
-          sh.activity = 'tag';
+          if (sh.mishap === 'lost_scared') {
+            rescueSheepFromMishap(st, sh);
+          }
+          const goalX = Math.min(0.39, Math.max(0.21, 0.3 + (Math.random() - 0.5) * 0.12));
+          const goalY = Math.min(0.79, Math.max(0.59, 0.7 + (Math.random() - 0.5) * 0.1));
+          const wp = routeThroughOpenGate(sh.x, sh.y, goalX, goalY, st.fences);
+          if (wp && !sh.mishap) {
+            sh.tx = wp.x;
+            sh.ty = wp.y;
+            sh.activity = 'tag';
+            sh.stateTimer = 6;
+          }
           sh.hopTimer = 0.5;
           sh.moodBubble = '♪';
           sh.moodBubbleTimer = 2.8;
-          sh.stateTimer = 6;
         }
         pushToast(tRef.current.bellCalledToast);
         commitMutation(true);
       } else if (obj.itemId === 'vetClinic') {
         farmSound.chime();
         for (const sh of st.sheep) {
+          if (sh.mishap === 'sneezing_cold' || sh.mishap === 'tangled_burrs') {
+            rescueSheepFromMishap(st, sh);
+          }
           sh.health = 100;
           sh.happiness = Math.min(100, sh.happiness + 12);
           sh.neglectSeconds = 0;
@@ -980,6 +1142,7 @@ export const App: React.FC = () => {
         selectedSheepId={selectedSheepId}
         onSelectSheep={(id) => setSelectedSheepId(id)}
         onPetSheep={handlePetSheep}
+        onRescueSheep={handleRescueSheep}
         onPetCat={handlePetCat}
         onHandFeedSheep={handleHandFeedSheep}
         onCollectWildFlower={recordHerbariumFlower}
@@ -1111,6 +1274,8 @@ export const App: React.FC = () => {
           herbalTreats={farmState.herbalTreats}
           t={t}
           onPet={() => handlePetSheep(selectedSheep.id)}
+          onRescue={() => handleRescueSheep(selectedSheep.id)}
+          onEncourageRomance={() => handleEncourageRomance(selectedSheep.id)}
           onShear={() => handleShearSheep(selectedSheep.id)}
           onCycleSweater={() => handleCycleSweater(selectedSheep.id)}
           onCycleAccessory={() => handleCycleAccessory(selectedSheep.id)}

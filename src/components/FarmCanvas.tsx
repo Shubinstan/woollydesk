@@ -14,6 +14,7 @@ import {
   drawMelissaCat,
   drawRainPuddle,
   drawSheepAccessory,
+  drawSheepMishapOverlay,
   drawStorybookPond,
   drawStylizedMeadowBackdrop,
   drawToolCursor,
@@ -31,6 +32,7 @@ import {
   getActiveWeather,
   getNightFactor,
   isInsidePond,
+  routeThroughOpenGate,
   spawnWildFlower,
   uid,
 } from '../simulation/farmEngine';
@@ -95,6 +97,7 @@ export interface FarmCanvasProps {
   selectedSheepId: string | null;
   onSelectSheep: (sheepId: string | null, screenPos?: { x: number; y: number }) => void;
   onPetSheep: (sheepId: string) => void;
+  onRescueSheep: (sheepId: string) => void;
   onPetCat: () => void;
   onHandFeedSheep: (sheepId: string) => void;
   onCollectWildFlower: (flowerId: CollectibleFlowerId) => void;
@@ -129,6 +132,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
   selectedSheepId,
   onSelectSheep,
   onPetSheep,
+  onRescueSheep,
   onPetCat,
   onHandFeedSheep,
   onCollectWildFlower,
@@ -221,6 +225,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     selectedSheepId,
     onSelectSheep,
     onPetSheep,
+    onRescueSheep,
     onPetCat,
     onHandFeedSheep,
     onCollectWildFlower,
@@ -238,6 +243,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     selectedSheepId,
     onSelectSheep,
     onPetSheep,
+    onRescueSheep,
     onPetCat,
     onHandFeedSheep,
     onCollectWildFlower,
@@ -340,15 +346,17 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         const sortedSheep = [...st.sheep].sort((a, b) => b.y - a.y);
         for (const sh of sortedSheep) {
           const depth = 1 - (1 - sh.y) * 0.25;
-          const sw = 0.072 * W * depth * (sh.ageYears < 1 ? 0.68 : 1);
+          const lambScale =
+            sh.ageYears < 1 ? 0.48 + Math.max(0, Math.min(1, sh.ageYears)) * 0.28 : 1;
+          const sw = 0.072 * W * depth * lambScale;
           const shH = sw * 0.78;
           const sx = sh.x * W;
           const sy = sh.y * H;
           if (
-            px >= sx - sw * 0.52 &&
-            px <= sx + sw * 0.52 &&
-            py >= sy - shH * 0.94 &&
-            py <= sy + shH * 0.16
+            px >= sx - sw * 0.56 &&
+            px <= sx + sw * 0.56 &&
+            py >= sy - shH * 0.98 &&
+            py <= sy + shH * 0.18
           ) {
             hitSheep = sh;
             break;
@@ -414,7 +422,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       if (!forceAll && st.settings.sheepAboveIcons) {
         for (const sh of st.sheep) {
           const depth = 1 - (1 - sh.y) * 0.25;
-          const sw = 0.072 * W * depth * (sh.ageYears < 1 ? 0.68 : 1);
+          const lambScale =
+            sh.ageYears < 1 ? 0.48 + Math.max(0, Math.min(1, sh.ageYears)) * 0.28 : 1;
+          const sw = 0.072 * W * depth * lambScale;
           const shH = sw * 0.78;
           rects.push([
             Math.round(sh.x * W - sw * 0.54),
@@ -938,12 +948,13 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               } else if (
                 sh.activity === 'walk' ||
                 sh.activity === 'tag' ||
-                sh.activity === 'shelter'
+                sh.activity === 'shelter' ||
+                sh.activity === 'zoomies'
               ) {
                 pose = `walk${sh.animFrame % 4}` as 'walk0' | 'walk1' | 'walk2' | 'walk3';
               } else if (sh.activity === 'graze' || sh.activity === 'drink') {
                 pose = `graze${sh.animFrame % 2}` as 'graze0' | 'graze1';
-              } else if (sh.activity === 'happy') {
+              } else if (sh.activity === 'happy' || sh.activity === 'chat') {
                 pose = 'happy';
               }
 
@@ -952,13 +963,18 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 isLamb,
                 sh.wool,
                 sh.sweater,
-                pose
+                pose,
+                sh.ageYears
               );
               if (!isReady(img)) return;
 
               const baseW = 0.072 * W * depth * scaleFactor;
               const baseH = (baseW * img.naturalHeight) / img.naturalWidth;
               const sx = sh.x * W;
+              const shakeX =
+                !st.paused && !isLifted && (sh.shakeTimer ?? 0) > 0
+                  ? Math.sin(nowMs / 28) * 3.4 * unitScale
+                  : 0;
               const liftOffset = isLifted
                 ? (26 + Math.sin(nowMs / 130) * 2.5) * unitScale
                 : sh.hopTimer > 0
@@ -966,6 +982,22 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 : syntheticWalkBob && !st.paused
                 ? Math.abs(Math.sin(nowMs / 120)) * 3.5 * unitScale
                 : 0;
+
+              // Joyful grass puffs during zoomies!
+              if (!st.paused && !isLifted && sh.activity === 'zoomies' && Math.random() < 0.22) {
+                spawnParticle({
+                  kind: 'petal',
+                  x: sx - sh.dir * baseW * 0.28,
+                  y: sy - 2 * unitScale,
+                  vx: -sh.dir * (26 + Math.random() * 24),
+                  vy: -22 - Math.random() * 18,
+                  rot: Math.random() * 3,
+                  vrot: (Math.random() - 0.5) * 6,
+                  life: 0.42,
+                  variant: 0,
+                  color: season === 'winter' ? '#EAF2F8' : '#C8DC9A',
+                });
+              }
 
               if (lp.selectedSheepId === sh.id && !isLifted) {
                 ctx.save();
@@ -1005,7 +1037,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
 
               ctx.save();
               if (isNight) ctx.globalAlpha = 0.96;
-              ctx.translate(sx, sy - liftOffset);
+              ctx.translate(sx + shakeX, sy - liftOffset);
               if (isLifted && carried) {
                 ctx.rotate(carried.tilt);
               }
@@ -1018,12 +1050,41 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               if (sh.accessory && sh.activity !== 'sleep') {
                 drawSheepAccessory(ctx, sh.accessory, baseW, baseH, unitScale * depth);
               }
+
+              // Draw Cozy Mishap Visual Overlay (burrs, bush twigs, mud drops, sniffle)
+              if (sh.mishap) {
+                drawSheepMishapOverlay(ctx, sh.mishap, baseW, baseH, unitScale * depth, nowMs);
+              }
               ctx.restore();
 
               const needsHelp = sh.food < 18 || sh.water < 18 || sh.health < 45;
               const isHovered = pointerRef.current.hoveredSheepId === sh.id;
 
-              if (needsHelp && !isLifted) {
+              if (sh.mishap && !isLifted) {
+                const bx = sx;
+                const pulse = Math.sin(nowMs / 180) * 2.2 * unitScale;
+                const by = sy - baseH * 1.02 - liftOffset + pulse;
+                ctx.save();
+                ctx.fillStyle = '#FFF2DF';
+                ctx.strokeStyle = '#C85A2E';
+                ctx.lineWidth = 2 * unitScale;
+                ctx.beginPath();
+                ctx.roundRect(
+                  bx - 19 * unitScale,
+                  by - 12 * unitScale,
+                  38 * unitScale,
+                  24 * unitScale,
+                  11 * unitScale
+                );
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#9E3D16';
+                ctx.font = `800 ${Math.round(12.5 * unitScale)}px Nunito, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(sh.moodBubble ?? '!', bx, by + 0.5);
+                ctx.restore();
+              } else if (needsHelp && !isLifted) {
                 const bx = sx;
                 const by = sy - baseH * 0.96 - liftOffset;
                 ctx.save();
@@ -1599,10 +1660,14 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           p.amount = 0;
           // Any nearby waiting sheep hops with joy when its path clears!
           for (const sh of st.sheep) {
-            if (Math.hypot(sh.x - p.x, sh.y - p.y) < 0.1) {
-              sh.hopTimer = 0.52;
-              sh.moodBubble = '♥';
-              sh.moodBubbleTimer = 2.2;
+            if (Math.hypot(sh.x - p.x, sh.y - p.y) < 0.11) {
+              if (sh.mishap === 'stuck_mud') {
+                lp.onRescueSheep(sh.id);
+              } else {
+                sh.hopTimer = 0.52;
+                sh.moodBubble = '♥';
+                sh.moodBubbleTimer = 2.2;
+              }
             }
           }
 
@@ -1621,8 +1686,8 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               variant: 0,
               text: '+2',
             });
-          } else if (Math.random() < 0.42) {
-            // Chance to uncover rare seasonal flower beneath cleared pile!
+          } else if (Math.random() < 0.13) {
+            // Rarer, more special chance to uncover a seasonal flower beneath cleared pile!
             const rareFlower: CollectibleFlowerId =
               p.kind === 'snow'
                 ? 'frost_snowdrop'
@@ -1721,19 +1786,22 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       ptr.y = y;
       ptr.toolAngle += (Math.max(-0.48, Math.min(0.48, dx * 0.028)) - ptr.toolAngle) * 0.3;
 
-      // Hand Treat Tool: lure nearby sheep curiously toward your cursor!
+      // Hand Treat Tool: lure nearby sheep curiously toward your cursor (strictly respecting fences!)
       if (lp.activeTool === 'treat' && lp.buildAction.kind === 'none' && W > 10) {
         const nx = x / W;
         const ny = y / H;
         for (const sh of st.sheep) {
           const d = Math.hypot(sh.x - nx, sh.y - ny);
-          if (d < 0.2 && d > 0.035 && sh.activity !== 'sleep') {
-            sh.tx = nx;
-            sh.ty = ny;
-            sh.dir = nx >= sh.x ? 1 : -1;
-            if (sh.activity === 'idle' || sh.activity === 'graze') {
-              sh.activity = 'walk';
-              sh.stateTimer = 2.5;
+          if (d < 0.2 && d > 0.035 && sh.activity !== 'sleep' && !sh.mishap) {
+            const wp = routeThroughOpenGate(sh.x, sh.y, nx, ny, st.fences);
+            if (wp) {
+              sh.tx = wp.x;
+              sh.ty = wp.y;
+              sh.dir = wp.x >= sh.x ? 1 : -1;
+              if (sh.activity === 'idle' || sh.activity === 'graze') {
+                sh.activity = 'walk';
+                sh.stateTimer = 2.5;
+              }
             }
           }
         }
@@ -1953,6 +2021,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       // Active tools
       if (curTool === 'shears') {
         const { hitSheep } = hitTestEntities(x, y, W, H);
+        if (hitSheep && hitSheep.mishap === 'tangled_burrs') {
+          lp.onRescueSheep(hitSheep.id);
+        }
         if (hitSheep && hitSheep.ageYears >= 1 && hitSheep.wool >= 50) {
           lp.onShearSheep(hitSheep.id, x, y);
           spawnParticle({
@@ -2170,13 +2241,30 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           if (ca.kind === 'sheep') {
             const sh = st.sheep.find((s) => s.id === ca.id);
             if (sh) {
-              sh.hopTimer = 0.48;
-              sh.activity = 'happy';
-              sh.stateTimer = 1.6;
-              sh.happiness = Math.min(100, sh.happiness + 5);
-              sh.moodBubble = '♥';
-              sh.moodBubbleTimer = 2.2;
-              farmSound.bleat(sh.ageYears < 1);
+              if (sh.mishap) {
+                lp.onRescueSheep(sh.id);
+                spawnParticle({
+                  kind: 'coin',
+                  x: sh.x * W,
+                  y: sh.y * H - 48,
+                  vx: 0,
+                  vy: -48,
+                  rot: 0,
+                  vrot: 0,
+                  life: 1.3,
+                  variant: 0,
+                  text: '+3',
+                });
+              } else {
+                sh.hopTimer = 0.48;
+                sh.shakeTimer = 0.42;
+                sh.activity = 'happy';
+                sh.stateTimer = 1.6;
+                sh.happiness = Math.min(100, sh.happiness + 5);
+                sh.moodBubble = '♥';
+                sh.moodBubbleTimer = 2.2;
+                farmSound.bleat(sh.ageYears < 1);
+              }
               spawnParticle({
                 kind: 'heart',
                 x: sh.x * W,
@@ -2210,11 +2298,38 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           }
           lp.onStateMutated();
         } else {
-          // Short tap (< 7px movement) -> inspect / pet!
+          // Short tap (< 7px movement) -> rescue if in mishap, or inspect / pet!
           if (ca.kind === 'sheep') {
             const sh = st.sheep.find((s) => s.id === ca.id);
             if (sh) {
-              if (lp.selectedSheepId === sh.id) {
+              if (sh.mishap) {
+                lp.onRescueSheep(sh.id);
+                for (let i = 0; i < 2; i++) {
+                  spawnParticle({
+                    kind: 'heart',
+                    x: sh.x * W + (i - 0.5) * 16,
+                    y: sh.y * H - 46,
+                    vx: (i - 0.5) * 18,
+                    vy: -52,
+                    rot: 0,
+                    vrot: 0,
+                    life: 1.25,
+                    variant: i,
+                  });
+                }
+                spawnParticle({
+                  kind: 'coin',
+                  x: sh.x * W,
+                  y: sh.y * H - 56,
+                  vx: 0,
+                  vy: -46,
+                  rot: 0,
+                  vrot: 0,
+                  life: 1.3,
+                  variant: 0,
+                  text: '+3',
+                });
+              } else if (lp.selectedSheepId === sh.id) {
                 lp.onPetSheep(sh.id);
                 spawnParticle({
                   kind: 'heart',

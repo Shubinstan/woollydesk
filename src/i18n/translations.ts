@@ -3,6 +3,7 @@ import {
   LanguageCode,
   ResolvedLanguage,
   SheepAccessory,
+  SheepMishapKind,
 } from '../types/farm';
 
 export function resolveLanguage(setting: LanguageCode): ResolvedLanguage {
@@ -93,6 +94,14 @@ export interface TranslationDict {
   nameBtn: string;
   saveName: string;
   catSubtitle: string;
+  expectingLamb: (pct: number) => string;
+  soulmateBadge: (partner: string) => string;
+  helpMishapBtn: string;
+  romanceBtn: string;
+  mishapLabels: Record<SheepMishapKind, string>;
+  mishapSavedToast: (name: string) => string;
+  lambGrewUpToast: (name: string) => string;
+  mishapStartedToast: (name: string, label: string) => string;
 
   // Personalities
   p_playful: string;
@@ -637,6 +646,20 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     nameBtn: 'Name',
     saveName: 'Save',
     catSubtitle: 'Black Scottish Fold · Purrs, chases butterflies & finds rare blooms',
+    expectingLamb: (pct) => `🍼 Expecting a lamb (${pct}%)`,
+    soulmateBadge: (partner) => `💞 Soulmate: ${partner}`,
+    helpMishapBtn: 'Rescue!',
+    romanceBtn: 'Love Treat',
+    mishapLabels: {
+      stuck_bush: 'Stuck in a berry bush! Click or lift to rescue',
+      stuck_mud: 'Stuck in drift/puddle! Sweep or lift out',
+      tangled_burrs: 'Tangled in prickly burrs! Click to brush clean',
+      lost_scared: 'Wandered off & feels lost! Ring the Bell or lift home',
+      sneezing_cold: 'Caught the sniffles! Click Vet Cottage or give a treat',
+    },
+    mishapSavedToast: (name) => `✨ You helped ${name} out of trouble! (+3 coins)`,
+    lambGrewUpToast: (name) => `🐑 Little ${name} has grown into a fluffy adult sheep!`,
+    mishapStartedToast: (name, label) => `🐾 Oh! ${name}: ${label}`,
 
     p_playful: 'Playful',
     p_shy: 'Shy',
@@ -905,6 +928,20 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     nameBtn: 'Ім’я',
     saveName: 'Зберегти',
     catSubtitle: 'Чорна шотландська висловуха киця · Муркоче, ловить метеликів і знаходить рідкісні квіти',
+    expectingLamb: (pct) => `🍼 Чекає на ягнятко (${pct}%)`,
+    soulmateBadge: (partner) => `💞 Єдина пара: ${partner}`,
+    helpMishapBtn: 'Виручити!',
+    romanceBtn: 'Любовний смаколик',
+    mishapLabels: {
+      stuck_bush: 'Застрягла в кущику! Клікніть або витягніть мишкою',
+      stuck_mud: 'Зав’язла в кучугурі/калюжі! Розчистьте або перенесіть',
+      tangled_burrs: 'Начіпляла реп’яхів у вовну! Клікніть, щоб вичесати',
+      lost_scared: 'Відбилася від отари й розгубилась! Подзвоніть у дзвіночок',
+      sneezing_cold: 'Зачхала на вітрі! Клікніть на Ветклініку або дайте смаколик',
+    },
+    mishapSavedToast: (name) => `✨ Ви виручили овечку ${name} із халепи! (+3 монети)`,
+    lambGrewUpToast: (name) => `🐑 Маля ${name} виросло у пухнасту дорослу овечку!`,
+    mishapStartedToast: (name, label) => `🐾 Ой! ${name}: ${label}`,
 
     p_playful: 'Грайлива',
     p_shy: 'Сором’язлива',
@@ -1173,6 +1210,20 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     nameBtn: 'Imię',
     saveName: 'Zapisz',
     catSubtitle: 'Czarna kotka Scottish Fold · Mruczy, goni motyle i znajduje rzadkie kwiaty',
+    expectingLamb: (pct) => `🍼 Oczekuje jagniątka (${pct}%)`,
+    soulmateBadge: (partner) => `💞 Bratnia dusza: ${partner}`,
+    helpMishapBtn: 'Pomóż!',
+    romanceBtn: 'Miłosny przysmak',
+    mishapLabels: {
+      stuck_bush: 'Utknęła w krzaczku! Kliknij lub wyciągnij myszką',
+      stuck_mud: 'Utknęła w zaspie/kałuży! Oczyść lub przenieś',
+      tangled_burrs: 'Zaplątane rzepy w wełnie! Kliknij, aby wyczesać',
+      lost_scared: 'Zgubiła się daleko od stada! Zadzwoń dzwonkiem',
+      sneezing_cold: 'Kicha na wietrze! Kliknij Weterynarza lub daj przysmak',
+    },
+    mishapSavedToast: (name) => `✨ Uratowałeś owieczkę ${name} z opresji! (+3 monety)`,
+    lambGrewUpToast: (name) => `🐑 Małe ${name} wyrosło na puszystą dorosłą owcę!`,
+    mishapStartedToast: (name, label) => `🐾 Oj! ${name}: ${label}`,
 
     p_playful: 'Rozbrykana',
     p_shy: 'Nieśmiała',

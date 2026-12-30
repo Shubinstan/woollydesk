@@ -40,7 +40,17 @@ export type SheepActivity =
   | 'sleep'
   | 'happy'
   | 'tag'
-  | 'shelter';
+  | 'shelter'
+  | 'zoomies'
+  | 'chat'
+  | 'mishap';
+
+export type SheepMishapKind =
+  | 'stuck_bush'
+  | 'stuck_mud'
+  | 'tangled_burrs'
+  | 'lost_scared'
+  | 'sneezing_cold';
 
 export type DesktopTool = 'hand' | 'shears' | 'scythe' | 'broom' | 'shovel' | 'treat';
 
@@ -54,9 +64,18 @@ export interface SheepEntity {
   ageYears: number;
   motherName?: string;
   partnerId?: string;
-  /** 0..1 progress toward lamb birth (5 farm months = ~0.42 sheep year) */
+  /** If set, this sheep is exclusively faithful to its soulmate (Vitalii <-> Diana!) */
+  exclusivePartnerName?: string;
+  /** 0..1 progress toward lamb birth */
   pregnancyProgress: number;
   isPregnant: boolean;
+  /** Night-owl trait: stays awake exploring under lanterns at night & naps by day */
+  isNightOwl?: boolean;
+  /** Active funny mishap requiring player help (or self-resolving gently after timeout) */
+  mishap?: SheepMishapKind | null;
+  mishapTimer?: number;
+  /** Shake / wiggle animation timer */
+  shakeTimer?: number;
 
   // Position in normalized desktop coordinates [0..1, 0..1]
   x: number;

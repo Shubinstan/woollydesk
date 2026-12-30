@@ -14,6 +14,7 @@ import {
   Season,
   SheepAccessory,
   SheepColor,
+  SheepMishapKind,
   SweaterColor,
 } from '../types/farm';
 
@@ -60,13 +61,16 @@ export function getSheepSprite(
     | 'happy'
     | 'graze0'
     | 'graze1'
-    | 'sleep'
+    | 'sleep',
+  ageYears = 1.5
 ): { img: HTMLImageElement; syntheticWalkBob: boolean; scaleFactor: number } {
   if (isLamb) {
+    // Smooth visible growth from tiny newborn (0.48) up to growing lamb (0.76)!
+    const growthT = Math.max(0, Math.min(1, ageYears));
     return {
       img: getSprite(`sheep_lamb_${pose}.webp`),
       syntheticWalkBob: false,
-      scaleFactor: 0.68,
+      scaleFactor: 0.48 + growthT * 0.28,
     };
   }
 
@@ -148,10 +152,131 @@ export function preloadCoreSprites(activeSeason?: Season) {
   }
 }
 
-/* ── Cached Multi-Layered Storybook Meadow Backdrop (0.08ms per frame!) ── */
+/* ── Cached Seamless Storybook Woodland Meadow Backdrop (0.08ms per frame, ZERO horizon cut!) ── */
 
 let cachedBackdropCanvas: HTMLCanvasElement | null = null;
 let cachedBackdropKey = '';
+
+function drawWoodlandBorderFir(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  s: number,
+  season: Season
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Soft diagonal-hatched oval shadow
+  ctx.fillStyle = 'rgba(72, 80, 56, 0.18)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2 * s, 14 * s, 4.5 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Trunk
+  ctx.fillStyle = '#7D5C43';
+  ctx.strokeStyle = 'rgba(58, 47, 42, 0.78)';
+  ctx.lineWidth = Math.max(1.1, 1.35 * s);
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.roundRect(-2.4 * s, -9 * s, 4.8 * s, 10 * s, 1.5 * s);
+  ctx.fill();
+  ctx.stroke();
+
+  // 3 scalloped storybook evergreen tiers
+  const pineFill =
+    season === 'winter'
+      ? '#6D8D80'
+      : season === 'autumn'
+      ? '#66835C'
+      : '#6A9165';
+
+  for (let tier = 0; tier < 3; tier++) {
+    const ty = -8 * s - tier * 11 * s;
+    const tw = (17 - tier * 3.4) * s;
+    const th = 16 * s;
+
+    ctx.fillStyle = pineFill;
+    ctx.beginPath();
+    ctx.moveTo(0, ty - th);
+    ctx.quadraticCurveTo(tw * 0.45, ty - th * 0.35, tw, ty);
+    ctx.quadraticCurveTo(0, ty + 3 * s, -tw, ty);
+    ctx.quadraticCurveTo(-tw * 0.45, ty - th * 0.35, 0, ty - th);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    if (season === 'winter') {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(0, ty - th);
+      ctx.quadraticCurveTo(tw * 0.25, ty - th * 0.55, tw * 0.55, ty - th * 0.32);
+      ctx.quadraticCurveTo(0, ty - th * 0.42, -tw * 0.55, ty - th * 0.32);
+      ctx.quadraticCurveTo(-tw * 0.25, ty - th * 0.55, 0, ty - th);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawWoodlandRoundTree(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  s: number,
+  season: Season,
+  variant: number
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  ctx.fillStyle = 'rgba(72, 80, 56, 0.16)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2 * s, 13 * s, 4 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Soft watercolor crown
+  const crownFill =
+    season === 'winter'
+      ? variant % 2 === 0
+        ? 'rgba(218, 229, 236, 0.82)'
+        : 'rgba(202, 218, 224, 0.78)'
+      : season === 'autumn'
+      ? variant % 2 === 0
+        ? '#D99B52'
+        : '#C9B05F'
+      : season === 'spring'
+      ? variant % 2 === 0
+        ? '#9EC488'
+        : '#AED094'
+      : variant % 2 === 0
+      ? '#8FB57A'
+      : '#A2C289';
+
+  ctx.fillStyle = crownFill;
+  ctx.strokeStyle = 'rgba(58, 47, 42, 0.72)';
+  ctx.lineWidth = Math.max(1.05, 1.3 * s);
+  ctx.beginPath();
+  ctx.ellipse(0, -25 * s, 14 * s, 15.5 * s, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Delicate hand-inked trunk & Y-branches inside crown (exact shot_1.webp style!)
+  ctx.strokeStyle = 'rgba(58, 47, 42, 0.82)';
+  ctx.lineWidth = Math.max(1.2, 1.5 * s);
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(0, 1 * s);
+  ctx.lineTo(0, -24 * s);
+  ctx.moveTo(0, -18 * s);
+  ctx.lineTo(-5.5 * s, -26 * s);
+  ctx.moveTo(0, -20 * s);
+  ctx.lineTo(5 * s, -28 * s);
+  ctx.stroke();
+
+  ctx.restore();
+}
 
 export function drawStylizedMeadowBackdrop(
   ctx: CanvasRenderingContext2D,
@@ -162,7 +287,7 @@ export function drawStylizedMeadowBackdrop(
 ) {
   const groundImg = getGroundSprite(season, false);
   const imgReady = isReady(groundImg);
-  const cacheKey = `${Math.round(W)}x${Math.round(H)}_${season}_${imgReady ? 1 : 0}`;
+  const cacheKey = `v5_${Math.round(W)}x${Math.round(H)}_${season}_${imgReady ? 1 : 0}`;
 
   if (!cachedBackdropCanvas || cachedBackdropKey !== cacheKey) {
     if (!cachedBackdropCanvas) {
@@ -174,7 +299,7 @@ export function drawStylizedMeadowBackdrop(
 
     const bctx = cachedBackdropCanvas.getContext('2d');
     if (bctx) {
-      // 1. Base watercolor paper / ground texture
+      // 1. Seamless full-screen watercolor pasture texture (no artificial horizon cut!)
       if (imgReady) {
         const k = Math.max(W / groundImg.naturalWidth, H / groundImg.naturalHeight);
         const dw = groundImg.naturalWidth * k;
@@ -183,106 +308,53 @@ export function drawStylizedMeadowBackdrop(
       } else {
         bctx.fillStyle =
           season === 'winter'
-            ? '#EEF4F8'
+            ? '#F0F3EE'
             : season === 'autumn'
-            ? '#DEC996'
+            ? '#DFCA96'
             : season === 'spring'
-            ? '#CDE0A6'
-            : '#D5DCAA';
+            ? '#CFDFA8'
+            : '#D5DAAA';
         bctx.fillRect(0, 0, W, H);
       }
 
-      // 2. Lift winter out of dull grey into bright fairy-tale snowy cream & ice-blue;
-      //    enrich spring/summer/autumn with warm storybook color washes!
-      const wash = bctx.createLinearGradient(0, 0, 0, H);
+      // 2. Soft diagonal sunlit gouache paper warmth (turns grey winter into warm creamy snow!)
+      const sunWash = bctx.createRadialGradient(
+        W * 0.48,
+        H * 0.56,
+        W * 0.05,
+        W * 0.5,
+        H * 0.52,
+        W * 0.72
+      );
       if (season === 'winter') {
-        wash.addColorStop(0, 'rgba(235, 245, 255, 0.62)');
-        wash.addColorStop(0.38, 'rgba(248, 251, 255, 0.46)');
-        wash.addColorStop(1, 'rgba(236, 244, 250, 0.52)');
+        sunWash.addColorStop(0, 'rgba(255, 253, 246, 0.52)');
+        sunWash.addColorStop(0.6, 'rgba(240, 246, 250, 0.36)');
+        sunWash.addColorStop(1, 'rgba(222, 233, 240, 0.42)');
       } else if (season === 'spring') {
-        wash.addColorStop(0, 'rgba(232, 246, 214, 0.34)');
-        wash.addColorStop(1, 'rgba(196, 220, 156, 0.22)');
+        sunWash.addColorStop(0, 'rgba(244, 250, 216, 0.28)');
+        sunWash.addColorStop(1, 'rgba(182, 208, 144, 0.18)');
       } else if (season === 'summer') {
-        wash.addColorStop(0, 'rgba(246, 244, 206, 0.28)');
-        wash.addColorStop(1, 'rgba(198, 214, 148, 0.20)');
+        sunWash.addColorStop(0, 'rgba(250, 246, 210, 0.24)');
+        sunWash.addColorStop(1, 'rgba(188, 204, 140, 0.16)');
       } else {
-        wash.addColorStop(0, 'rgba(250, 232, 192, 0.32)');
-        wash.addColorStop(1, 'rgba(218, 186, 128, 0.22)');
+        sunWash.addColorStop(0, 'rgba(252, 236, 196, 0.26)');
+        sunWash.addColorStop(1, 'rgba(206, 174, 116, 0.18)');
       }
-      bctx.fillStyle = wash;
+      bctx.fillStyle = sunWash;
       bctx.fillRect(0, 0, W, H);
 
-      // 3. Soft distant rolling storybook hills along the upper horizon
-      const hillBack =
-        season === 'winter'
-          ? 'rgba(202, 221, 238, 0.55)'
-          : season === 'autumn'
-          ? 'rgba(196, 168, 114, 0.36)'
-          : season === 'spring'
-          ? 'rgba(164, 198, 138, 0.38)'
-          : 'rgba(170, 194, 132, 0.36)';
-      const hillFront =
-        season === 'winter'
-          ? 'rgba(226, 238, 248, 0.68)'
-          : season === 'autumn'
-          ? 'rgba(214, 188, 132, 0.42)'
-          : season === 'spring'
-          ? 'rgba(186, 214, 154, 0.42)'
-          : 'rgba(192, 210, 148, 0.40)';
-
-      bctx.fillStyle = hillBack;
-      bctx.beginPath();
-      bctx.moveTo(0, H * 0.24);
-      bctx.bezierCurveTo(W * 0.22, H * 0.11, W * 0.46, H * 0.28, W * 0.72, H * 0.15);
-      bctx.bezierCurveTo(W * 0.86, H * 0.09, W * 0.95, H * 0.18, W, H * 0.2);
-      bctx.lineTo(W, 0);
-      bctx.lineTo(0, 0);
-      bctx.closePath();
-      bctx.fill();
-
-      bctx.fillStyle = hillFront;
-      bctx.beginPath();
-      bctx.moveTo(0, H * 0.3);
-      bctx.bezierCurveTo(W * 0.28, H * 0.2, W * 0.52, H * 0.34, W * 0.82, H * 0.23);
-      bctx.bezierCurveTo(W * 0.91, H * 0.2, W * 0.97, H * 0.25, W, H * 0.27);
-      bctx.lineTo(W, H * 0.42);
-      bctx.lineTo(0, H * 0.42);
-      bctx.closePath();
-      bctx.fill();
-
-      // 4. Distant tiny storybook pine silhouettes along the upper ridge
-      const pineColor =
-        season === 'winter'
-          ? 'rgba(138, 164, 184, 0.42)'
-          : season === 'autumn'
-          ? 'rgba(146, 134, 92, 0.34)'
-          : 'rgba(116, 148, 102, 0.34)';
-      const pineSpots = [0.16, 0.19, 0.23, 0.44, 0.47, 0.68, 0.72, 0.75, 0.81];
-      bctx.fillStyle = pineColor;
-      for (const px of pineSpots) {
-        const x = W * px;
-        const y = H * (0.19 + Math.sin(px * 13) * 0.035);
-        const s = (14 + ((px * 97) % 9)) * unitScale;
-        bctx.beginPath();
-        bctx.moveTo(x, y - s * 1.45);
-        bctx.lineTo(x + s * 0.52, y);
-        bctx.lineTo(x - s * 0.52, y);
-        bctx.closePath();
-        bctx.fill();
-      }
-
-      // 5. Soft sunlit pasture patches & mossy garden pebbles (never circles!)
+      // 3. Soft organic watercolor meadow clearings (subtle tonal variety on the grass)
       const patchColor =
         season === 'winter'
-          ? 'rgba(255, 255, 255, 0.42)'
+          ? 'rgba(255, 255, 255, 0.35)'
           : season === 'autumn'
-          ? 'rgba(235, 214, 152, 0.28)'
-          : 'rgba(225, 240, 178, 0.28)';
+          ? 'rgba(235, 212, 148, 0.22)'
+          : 'rgba(218, 234, 172, 0.24)';
       bctx.fillStyle = patchColor;
       for (const [cx, cy, rx, ry, rot] of [
-        [0.31, 0.68, 0.16, 0.11, -0.15],
-        [0.54, 0.54, 0.13, 0.08, 0.2],
-        [0.48, 0.81, 0.14, 0.08, -0.1],
+        [0.3, 0.68, 0.17, 0.12, -0.12],
+        [0.54, 0.52, 0.15, 0.09, 0.18],
+        [0.65, 0.65, 0.18, 0.14, -0.06],
       ]) {
         bctx.save();
         bctx.translate(W * cx, H * cy);
@@ -293,25 +365,56 @@ export function drawStylizedMeadowBackdrop(
         bctx.restore();
       }
 
-      // Tiny decorative mossy stones scattered organically
-      for (const [sx, sy, sc] of [
-        [0.21, 0.48, 1.0],
-        [0.58, 0.38, 0.85],
-        [0.44, 0.88, 0.9],
-        [0.76, 0.5, 1.05],
-      ]) {
-        const x = W * sx;
-        const y = H * sy;
-        bctx.fillStyle = season === 'winter' ? '#D6E1EA' : '#BDB8A6';
-        bctx.strokeStyle = 'rgba(58, 47, 42, 0.48)';
-        bctx.lineWidth = 1.2 * unitScale;
-        bctx.beginPath();
-        bctx.moveTo(x - 8 * sc * unitScale, y + 2 * unitScale);
-        bctx.quadraticCurveTo(x - 3 * sc * unitScale, y - 6 * sc * unitScale, x + 6 * sc * unitScale, y - 3 * sc * unitScale);
-        bctx.quadraticCurveTo(x + 10 * sc * unitScale, y + 2 * unitScale, x + 4 * sc * unitScale, y + 4 * unitScale);
-        bctx.closePath();
-        bctx.fill();
-        bctx.stroke();
+      // 4. Storybook Top-Edge Woodland Treeline (1:1 lush border like official WoollyDesk shot_1.webp!)
+      const woodlandTrees: Array<{ x: number; y: number; kind: 'fir' | 'round'; s: number }> = [
+        { x: 0.025, y: 0.11, kind: 'round', s: 1.38 },
+        { x: 0.058, y: 0.08, kind: 'round', s: 1.25 },
+        { x: 0.088, y: 0.135, kind: 'round', s: 1.42 },
+        { x: 0.128, y: 0.15, kind: 'fir', s: 1.55 },
+        { x: 0.172, y: 0.075, kind: 'fir', s: 1.28 },
+        { x: 0.215, y: 0.115, kind: 'round', s: 1.35 },
+        { x: 0.258, y: 0.068, kind: 'fir', s: 1.32 },
+        { x: 0.305, y: 0.105, kind: 'round', s: 1.46 },
+        { x: 0.348, y: 0.072, kind: 'fir', s: 1.26 },
+        { x: 0.395, y: 0.11, kind: 'round', s: 1.36 },
+        { x: 0.442, y: 0.065, kind: 'fir', s: 1.34 },
+        { x: 0.49, y: 0.105, kind: 'round', s: 1.44 },
+        { x: 0.54, y: 0.075, kind: 'fir', s: 1.3 },
+        { x: 0.585, y: 0.12, kind: 'round', s: 1.48 },
+        { x: 0.625, y: 0.085, kind: 'round', s: 1.32 },
+        { x: 0.668, y: 0.135, kind: 'round', s: 1.45 },
+        { x: 0.715, y: 0.078, kind: 'fir', s: 1.28 },
+        { x: 0.768, y: 0.115, kind: 'fir', s: 1.42 },
+        { x: 0.815, y: 0.082, kind: 'round', s: 1.34 },
+        { x: 0.865, y: 0.12, kind: 'round', s: 1.4 },
+        { x: 0.92, y: 0.085, kind: 'fir', s: 1.3 },
+        { x: 0.062, y: 0.31, kind: 'round', s: 1.32 },
+        { x: 0.058, y: 0.54, kind: 'fir', s: 1.36 },
+      ];
+      woodlandTrees
+        .sort((a, b) => a.y - b.y)
+        .forEach((tr, idx) => {
+          if (tr.kind === 'fir') {
+            drawWoodlandBorderFir(bctx, W * tr.x, H * tr.y, tr.s * unitScale, season);
+          } else {
+            drawWoodlandRoundTree(bctx, W * tr.x, H * tr.y, tr.s * unitScale, season, idx);
+          }
+        });
+
+      // 5. Tiny delicate wildflower & clover specks across the pasture (spring/summer/autumn)
+      if (season !== 'winter') {
+        const dotCols =
+          season === 'autumn'
+            ? ['#D88A4B', '#E5B85B', '#C96A50']
+            : ['#FFFDF7', '#F6D365', '#F4A6B8'];
+        for (let i = 0; i < 28; i++) {
+          const dx = W * (0.17 + ((i * 37) % 65) / 100);
+          const dy = H * (0.24 + ((i * 53) % 66) / 100);
+          bctx.fillStyle = dotCols[i % dotCols.length];
+          bctx.beginPath();
+          bctx.arc(dx, dy, 1.9 * unitScale, 0, Math.PI * 2);
+          bctx.fill();
+        }
       }
     }
   }
@@ -569,129 +672,191 @@ export function drawVetClinic(
 ) {
   ctx.save();
   ctx.translate(cx, cy);
-  const w = 112 * scale;
-  const h = 88 * scale;
+  const w = 114 * scale;
+  const h = 86 * scale;
 
-  // Warm night halo
+  // Cozy golden lantern & window glow at night
   if (isNight) {
-    const grad = ctx.createRadialGradient(0, -h * 0.38, 4, 0, -h * 0.38, w * 1.15);
-    grad.addColorStop(0, 'rgba(255, 226, 148, 0.45)');
-    grad.addColorStop(1, 'rgba(255, 226, 148, 0)');
+    const grad = ctx.createRadialGradient(0, -h * 0.36, 4, 0, -h * 0.36, w * 1.15);
+    grad.addColorStop(0, 'rgba(255, 224, 142, 0.48)');
+    grad.addColorStop(1, 'rgba(255, 224, 142, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, -h * 0.38, w * 1.15, 0, Math.PI * 2);
+    ctx.arc(0, -h * 0.36, w * 1.15, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Ground shadow
-  ctx.fillStyle = 'rgba(65, 70, 50, 0.23)';
+  // Soft hatched ground shadow
+  ctx.fillStyle = 'rgba(65, 72, 50, 0.22)';
   ctx.beginPath();
-  ctx.ellipse(0, 4 * scale, w * 0.54, 10 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(0, 4 * scale, w * 0.56, 10 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.strokeStyle = '#3A2F2A';
-  ctx.lineWidth = Math.max(1.5, 1.9 * scale);
+  ctx.lineWidth = Math.max(1.4, 1.8 * scale);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // Chimney with gentle smoke
-  ctx.fillStyle = isNight ? '#9C6358' : '#C87E6E';
+  // Side Stone/Brick Chimney with drifting warm smoke puffs (no roof cross!)
+  ctx.fillStyle = isNight ? '#9E6659' : '#C9806E';
   ctx.beginPath();
-  ctx.roundRect(w * 0.22, -h * 0.96, 13 * scale, 24 * scale, 2 * scale);
+  ctx.roundRect(-w * 0.33, -h * 0.96, 13 * scale, 24 * scale, 2.5 * scale);
   ctx.fill();
   ctx.stroke();
 
-  // Cottage Cream Walls
-  ctx.fillStyle = isNight ? '#DBD6CC' : '#FBF6EA';
+  const smokePhase = (nowMs / 1800) % 1;
+  ctx.fillStyle = `rgba(245, 240, 232, ${(0.55 * (1 - smokePhase)).toFixed(2)})`;
   ctx.beginPath();
-  ctx.roundRect(-w * 0.43, -h * 0.58, w * 0.86, h * 0.58, 4 * scale);
+  ctx.arc(
+    -w * 0.27 + smokePhase * 8 * scale,
+    -h * 1.02 - smokePhase * 16 * scale,
+    (3.5 + smokePhase * 4) * scale,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+
+  // Storybook Cream Plaster & Oak Half-Timber Walls
+  ctx.fillStyle = isNight ? '#DED8CC' : '#FCF6E8';
+  ctx.beginPath();
+  ctx.roundRect(-w * 0.44, -h * 0.58, w * 0.88, h * 0.58, 5 * scale);
   ctx.fill();
   ctx.stroke();
 
-  // Sage-Mint Scalloped Roof
-  ctx.fillStyle = isNight ? '#577A6A' : '#7AA88C';
+  // Vertical & horizontal oak timber framing beams
+  ctx.fillStyle = isNight ? '#7B5E47' : '#A67F5E';
+  ctx.fillRect(-w * 0.43, -h * 0.56, 4 * scale, h * 0.55);
+  ctx.fillRect(w * 0.43 - 4 * scale, -h * 0.56, 4 * scale, h * 0.55);
+
+  // Curved Storybook Sage-Green Shingled Cottage Roof
+  ctx.fillStyle = isNight ? '#577E6D' : '#77A689';
   ctx.beginPath();
-  ctx.moveTo(-w * 0.5, -h * 0.54);
-  ctx.lineTo(0, -h * 0.98);
-  ctx.lineTo(w * 0.5, -h * 0.54);
+  ctx.moveTo(-w * 0.52, -h * 0.53);
+  ctx.quadraticCurveTo(-w * 0.26, -h * 0.88, 0, -h * 0.97);
+  ctx.quadraticCurveTo(w * 0.26, -h * 0.88, w * 0.52, -h * 0.53);
+  ctx.quadraticCurveTo(0, -h * 0.49, -w * 0.52, -h * 0.53);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Winter snow cap on roof
-  if (season === 'winter') {
-    ctx.fillStyle = isNight ? '#D9E5F0' : '#FFFFFF';
+  // Hand-inked scalloped shingle rows on roof
+  ctx.strokeStyle = 'rgba(58, 47, 42, 0.38)';
+  ctx.lineWidth = 1.2 * scale;
+  for (const ry of [0.64, 0.76]) {
+    const rw = w * (0.38 - (ry - 0.64) * 1.1);
     ctx.beginPath();
-    ctx.moveTo(-w * 0.49, -h * 0.54);
-    ctx.lineTo(0, -h * 0.98);
-    ctx.lineTo(w * 0.49, -h * 0.54);
-    ctx.quadraticCurveTo(w * 0.25, -h * 0.5, 0, -h * 0.56);
-    ctx.quadraticCurveTo(-w * 0.25, -h * 0.5, -w * 0.49, -h * 0.54);
+    for (let sx = -rw; sx < rw - 4 * scale; sx += 11 * scale) {
+      ctx.arc(sx + 5.5 * scale, -h * ry, 5.5 * scale, 0.15, Math.PI - 0.15);
+    }
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.4, 1.8 * scale);
+
+  // Winter snowy eave cap
+  if (season === 'winter') {
+    ctx.fillStyle = isNight ? '#DCE7F2' : '#FFFFFF';
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.52, -h * 0.53);
+    ctx.quadraticCurveTo(0, -h * 0.58, w * 0.52, -h * 0.53);
+    ctx.quadraticCurveTo(0, -h * 0.47, -w * 0.52, -h * 0.53);
     ctx.fill();
     ctx.stroke();
   }
 
-  // Spinning Weathervane on roof peak
-  const vaneX = 0;
-  const vaneY = -h * 0.98;
+  // Round Attic Dormer Window with Warm Heart Emblem
+  const ay = -h * 0.72;
+  ctx.fillStyle = isNight ? '#FFE394' : '#FBF2DC';
   ctx.beginPath();
-  ctx.moveTo(vaneX, vaneY);
-  ctx.lineTo(vaneX, vaneY - 13 * scale);
-  ctx.stroke();
-  const vaneSpan = Math.cos(nowMs / 1300) * 8 * scale;
-  ctx.beginPath();
-  ctx.moveTo(vaneX - vaneSpan, vaneY - 11 * scale);
-  ctx.lineTo(vaneX + vaneSpan, vaneY - 11 * scale);
-  ctx.stroke();
-
-  // Iconic Vet Heart + White Cross Sign on Gable
-  const sy = -h * 0.72;
-  ctx.fillStyle = '#E06469';
-  ctx.beginPath();
-  ctx.arc(0, sy, 10.5 * scale, 0, Math.PI * 2);
+  ctx.arc(0, ay, 9.5 * scale, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#FFFFFF';
+  // Cozy Rose Heart inside dormer emblem
+  ctx.fillStyle = '#E26672';
   ctx.beginPath();
-  ctx.roundRect(-2.2 * scale, sy - 6 * scale, 4.4 * scale, 12 * scale, 1 * scale);
-  ctx.roundRect(-6 * scale, sy - 2.2 * scale, 12 * scale, 4.4 * scale, 1 * scale);
+  ctx.moveTo(0, ay + 4.5 * scale);
+  ctx.bezierCurveTo(-6.5 * scale, ay + 0.5 * scale, -5 * scale, ay - 5.5 * scale, 0, ay - 2 * scale);
+  ctx.bezierCurveTo(5 * scale, ay - 5.5 * scale, 6.5 * scale, ay + 0.5 * scale, 0, ay + 4.5 * scale);
   ctx.fill();
 
-  // Arched Wooden Door
-  ctx.fillStyle = isNight ? '#875F47' : '#AD7B59';
+  // Swinging Wooden Apothecary Signboard on Right Bracket!
+  const brX = w * 0.44;
+  const brY = -h * 0.44;
   ctx.beginPath();
-  ctx.roundRect(-9.5 * scale, -30 * scale, 19 * scale, 30 * scale, [9.5 * scale, 9.5 * scale, 0, 0]);
+  ctx.moveTo(brX, brY);
+  ctx.lineTo(brX + 16 * scale, brY);
+  ctx.stroke();
+
+  const swing = Math.sin(nowMs / 1200) * 0.08;
+  ctx.save();
+  ctx.translate(brX + 10 * scale, brY);
+  ctx.rotate(swing);
+  ctx.fillStyle = '#FBF5E6';
+  ctx.beginPath();
+  ctx.roundRect(-7 * scale, 3 * scale, 14 * scale, 13 * scale, 3 * scale);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#6B9E78';
+  ctx.beginPath();
+  ctx.arc(0, 9.5 * scale, 3.2 * scale, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Stone Porch Step & Arched Dutch Wooden Door
+  ctx.fillStyle = '#D7CFC0';
+  ctx.beginPath();
+  ctx.roundRect(-14 * scale, -3 * scale, 28 * scale, 5 * scale, 2 * scale);
   ctx.fill();
   ctx.stroke();
 
-  // Glowing Cottage Windows + Herb Planter Boxes
-  for (const wx of [-w * 0.26, w * 0.26]) {
-    ctx.fillStyle = isNight ? '#FFE38E' : '#DCECF5';
+  ctx.fillStyle = isNight ? '#96684D' : '#BC8362';
+  ctx.beginPath();
+  ctx.roundRect(-10 * scale, -31 * scale, 20 * scale, 29 * scale, [10 * scale, 10 * scale, 0, 0]);
+  ctx.fill();
+  ctx.stroke();
+
+  // Door split line & brass knob
+  ctx.beginPath();
+  ctx.moveTo(-10 * scale, -16 * scale);
+  ctx.lineTo(10 * scale, -16 * scale);
+  ctx.stroke();
+  ctx.fillStyle = '#F6CF6A';
+  ctx.beginPath();
+  ctx.arc(6 * scale, -13 * scale, 1.6 * scale, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Arched Cottage Windows with Sage Shutters & Herb Planters
+  for (const wx of [-w * 0.27, w * 0.27]) {
+    ctx.fillStyle = isNight ? '#FFE596' : '#DCEEF6';
     ctx.beginPath();
-    ctx.roundRect(wx - 9 * scale, -36 * scale, 18 * scale, 16 * scale, 3 * scale);
+    ctx.roundRect(wx - 8.5 * scale, -36 * scale, 17 * scale, 16 * scale, [6 * scale, 6 * scale, 2 * scale, 2 * scale]);
     ctx.fill();
     ctx.stroke();
 
-    // Window muntins
     ctx.beginPath();
     ctx.moveTo(wx, -36 * scale);
     ctx.lineTo(wx, -20 * scale);
-    ctx.moveTo(wx - 9 * scale, -28 * scale);
-    ctx.lineTo(wx + 9 * scale, -28 * scale);
+    ctx.moveTo(wx - 8.5 * scale, -28 * scale);
+    ctx.lineTo(wx + 8.5 * scale, -28 * scale);
     ctx.stroke();
 
-    // Herbal flower box under window
-    ctx.fillStyle = '#B8845C';
+    // Terracotta flower box with medicinal herbs & pink blossoms
+    ctx.fillStyle = '#C47B5A';
     ctx.beginPath();
-    ctx.roundRect(wx - 10 * scale, -20 * scale, 20 * scale, 5 * scale, 1.5 * scale);
+    ctx.roundRect(wx - 10 * scale, -20 * scale, 20 * scale, 5 * scale, 2 * scale);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#6B9960';
-    for (const hx of [-5, 0, 5]) {
+    for (const [hx, col] of [
+      [-5.5, '#6C9E61'],
+      [0, '#F39CB2'],
+      [5.5, '#6C9E61'],
+    ] as Array<[number, string]>) {
+      ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.arc(wx + hx * scale, -21.5 * scale, 3 * scale, 0, Math.PI * 2);
+      ctx.arc(wx + hx * scale, -21.8 * scale, 2.8 * scale, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -818,36 +983,86 @@ export function drawGardenPlot(
 ) {
   ctx.save();
   ctx.translate(cx, cy);
-  const w = 96 * scale;
-  const h = 34 * scale;
+  const w = 98 * scale;
+  const topD = 22 * scale;
+  const frontH = 12 * scale;
 
-  // Shadow
+  // Ground shadow
   ctx.fillStyle = 'rgba(65, 70, 50, 0.22)';
   ctx.beginPath();
-  ctx.ellipse(0, 3 * scale, w * 0.54, 8 * scale, 0, 0, Math.PI * 2);
+  ctx.ellipse(2 * scale, 4 * scale, w * 0.56, 9 * scale, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Wooden raised planter frame
-  ctx.fillStyle = isNight ? '#7E5E47' : '#AD815B';
   ctx.strokeStyle = '#3A2F2A';
-  ctx.lineWidth = Math.max(1.4, 1.8 * scale);
+  ctx.lineWidth = Math.max(1.3, 1.65 * scale);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // 2.5D Top Wooden Planter Rim
+  ctx.fillStyle = isNight ? '#967154' : '#C6976E';
   ctx.beginPath();
-  ctx.roundRect(-w * 0.5, -h * 0.72, w, h * 0.72, 6 * scale);
+  ctx.moveTo(-w * 0.46, -frontH - topD);
+  ctx.lineTo(w * 0.46, -frontH - topD);
+  ctx.lineTo(w * 0.51, -frontH);
+  ctx.lineTo(-w * 0.51, -frontH);
+  ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Rich soil interior
+  // Rich Mulched Garden Soil Interior
   const anyWatered = (slots ?? []).some((s) => s.watered);
   ctx.fillStyle = anyWatered
     ? isNight
-      ? '#46362E'
+      ? '#44342B'
       : '#5C4435'
     : isNight
-    ? '#5C493E'
-    : '#7B5E48';
+    ? '#5A473C'
+    : '#7A5E48';
   ctx.beginPath();
-  ctx.roundRect(-w * 0.44, -h * 0.62, w * 0.88, h * 0.48, 4 * scale);
+  ctx.moveTo(-w * 0.41, -frontH - topD + 3.5 * scale);
+  ctx.lineTo(w * 0.41, -frontH - topD + 3.5 * scale);
+  ctx.lineTo(w * 0.45, -frontH - 3 * scale);
+  ctx.lineTo(-w * 0.45, -frontH - 3 * scale);
+  ctx.closePath();
   ctx.fill();
+  ctx.stroke();
+
+  // Front Cedar Timber Plank Wall (gives true 3D raised-bed depth!)
+  ctx.fillStyle = isNight ? '#7B5B43' : '#AA7D56';
+  ctx.beginPath();
+  ctx.roundRect(-w * 0.51, -frontH, w * 1.02, frontH, [1, 1, 4 * scale, 4 * scale]);
+  ctx.fill();
+  ctx.stroke();
+
+  // Plank seam & corner timber posts
+  ctx.beginPath();
+  ctx.moveTo(-w * 0.49, -frontH * 0.5);
+  ctx.lineTo(w * 0.49, -frontH * 0.5);
+  ctx.stroke();
+
+  ctx.fillStyle = isNight ? '#8D6A4E' : '#BC8D65';
+  for (const px of [-w * 0.5, w * 0.5 - 5.5 * scale]) {
+    ctx.beginPath();
+    ctx.roundRect(px, -frontH - 4 * scale, 5.5 * scale, frontH + 5 * scale, 2 * scale);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Cute Vintage Mint-Green Watering Can resting beside the right post!
+  const canX = w * 0.58;
+  const canY = -3 * scale;
+  ctx.fillStyle = isNight ? '#698D82' : '#8AB8A8';
+  ctx.beginPath();
+  ctx.moveTo(canX - 5 * scale, canY);
+  ctx.lineTo(canX - 11 * scale, canY - 7 * scale);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.roundRect(canX - 5 * scale, canY - 10 * scale, 10 * scale, 10 * scale, 2.5 * scale);
+  ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(canX + 5 * scale, canY - 5 * scale, 3.5 * scale, -Math.PI * 0.5, Math.PI * 0.5);
+  ctx.stroke();
 
   const safeSlots = slots ?? [
     { flowerId: null, growth: 0, watered: false },
@@ -856,12 +1071,13 @@ export function drawGardenPlot(
   ];
 
   safeSlots.forEach((slot, idx) => {
-    const sx = (idx - 1) * (w * 0.28);
-    const sy = -h * 0.38;
-    // Soil mound
-    ctx.fillStyle = slot.watered ? '#493428' : '#6A4E3B';
+    const sx = (idx - 1) * (w * 0.27);
+    const sy = -frontH - topD * 0.46;
+
+    // Furrow soil mound
+    ctx.fillStyle = slot.watered ? '#473226' : '#694D3A';
     ctx.beginPath();
-    ctx.ellipse(sx, sy + 2 * scale, 9 * scale, 3.5 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(sx, sy + 2 * scale, 9.5 * scale, 3.5 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (slot.flowerId) {
@@ -869,11 +1085,18 @@ export function drawGardenPlot(
         ctx,
         slot.flowerId,
         sx,
-        sy + 1 * scale,
-        scale * 0.95,
+        sy + 1.5 * scale,
+        scale * 0.96,
         slot.growth,
         slot.growth >= 1 ? nowMs / 1000 : 0
       );
+    } else {
+      // Cute tiny wooden seed-label stake in empty slot
+      ctx.fillStyle = '#E8DCC4';
+      ctx.beginPath();
+      ctx.roundRect(sx - 3.5 * scale, sy - 7 * scale, 7 * scale, 5 * scale, 1.2 * scale);
+      ctx.fill();
+      ctx.stroke();
     }
   });
 
@@ -1475,11 +1698,25 @@ export function drawFenceSegment(
   }
 
   if (style === 'wood') {
-    const steps = Math.max(1, Math.round(len / (32 * scale)));
-    for (const ry of [0.42, 0.78]) {
+    // Ground shadow under fence line
+    ctx.strokeStyle = 'rgba(65, 72, 50, 0.18)';
+    ctx.lineWidth = 6 * scale;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1 + 1.5 * scale);
+    ctx.lineTo(x2, y2 + 1.5 * scale);
+    ctx.stroke();
+
+    // True 2.5D perspective offset when wall is near-vertical so double rails never collapse into one line!
+    const isSteep = Math.abs(dy) > Math.abs(dx) * 2.2;
+    const steps = Math.max(1, Math.round(len / (28 * scale)));
+
+    for (const [ry, xShift] of [
+      [0.38, isSteep ? -1.8 * scale : 0],
+      [0.76, isSteep ? 1.8 * scale : 0],
+    ] as Array<[number, number]>) {
       ctx.beginPath();
-      ctx.moveTo(x1, y1 - postH * ry);
-      ctx.lineTo(x2, y2 - postH * ry);
+      ctx.moveTo(x1 + xShift, y1 - postH * ry);
+      ctx.lineTo(x2 + xShift, y2 - postH * ry);
       ctx.lineWidth = 5.4 * scale;
       ctx.strokeStyle = '#3A2F2A';
       ctx.stroke();
@@ -1487,9 +1724,11 @@ export function drawFenceSegment(
       ctx.strokeStyle = fillMain;
       ctx.stroke();
     }
+    ctx.lineWidth = Math.max(1.3, 1.6 * scale);
+    ctx.strokeStyle = '#3A2F2A';
     for (let i = 0; i <= steps; i++) {
       const t = i / steps;
-      drawPost(x1 + dx * t, y1 + dy * t, false);
+      drawPost(x1 + dx * t, y1 + dy * t, i === 0 || i === steps);
     }
   } else {
     ctx.beginPath();
@@ -2119,6 +2358,85 @@ export function drawToolCursor(
     ctx.ellipse(6.5 * scale, -10.5 * scale, 5.5 * scale, 3 * scale, -0.35, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+export function drawSheepMishapOverlay(
+  ctx: CanvasRenderingContext2D,
+  mishap: SheepMishapKind,
+  baseW: number,
+  baseH: number,
+  scale: number,
+  nowMs: number
+) {
+  ctx.save();
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.1, 1.4 * scale);
+
+  if (mishap === 'tangled_burrs') {
+    // Cute prickly brown burrs & tiny green leaves stuck in the fleece!
+    for (const [bx, by] of [
+      [-0.18, -0.62],
+      [0.02, -0.48],
+      [-0.08, -0.34],
+      [0.1, -0.66],
+    ]) {
+      const px = baseW * bx;
+      const py = baseH * by;
+      ctx.fillStyle = '#8B5A3C';
+      ctx.beginPath();
+      ctx.arc(px, py, 3.6 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      for (let a = 0; a < 6; a++) {
+        const ang = (a / 6) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(px + Math.cos(ang) * 5.6 * scale, py + Math.sin(ang) * 5.6 * scale);
+        ctx.stroke();
+      }
+    }
+  } else if (mishap === 'stuck_bush') {
+    // Rustling berry bush twigs & leaves wrapping around the wiggling sheep!
+    const shake = Math.sin(nowMs / 75) * 2.2 * scale;
+    for (const [lx, ly, rot, col] of [
+      [-0.28, -0.32, -0.5, '#68935A'],
+      [-0.12, -0.22, 0.2, '#7DA86A'],
+      [0.14, -0.28, 0.5, '#68935A'],
+      [-0.2, -0.5, -0.3, '#D8646E'],
+    ] as Array<[number, number, number, string]>) {
+      ctx.save();
+      ctx.translate(baseW * lx + shake, baseH * ly);
+      ctx.rotate(rot);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      if (col === '#D8646E') {
+        ctx.arc(0, 0, 3 * scale, 0, Math.PI * 2);
+      } else {
+        ctx.ellipse(0, 0, 7 * scale, 4 * scale, 0, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (mishap === 'stuck_mud') {
+    // Splash droplets / slush around stuck hooves
+    ctx.fillStyle = '#8FB9D8';
+    for (const ox of [-0.26, -0.1, 0.08, 0.22]) {
+      ctx.beginPath();
+      ctx.ellipse(baseW * ox, -2 * scale, 4.5 * scale, 2.2 * scale, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  } else if (mishap === 'sneezing_cold') {
+    // Shiver lines & little sniffle drop near nose
+    const dropY = ((nowMs / 700) % 1) * 5 * scale;
+    ctx.fillStyle = '#9AD0F5';
+    ctx.beginPath();
+    ctx.arc(baseW * 0.37, -baseH * 0.5 + dropY, 2.3 * scale, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   ctx.restore();
