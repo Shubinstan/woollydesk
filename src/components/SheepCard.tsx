@@ -1,16 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { TranslationDict } from '../i18n/translations';
-import { SheepEntity, SweaterColor } from '../types/farm';
+import { SheepAccessory, SheepEntity, SweaterColor } from '../types/farm';
 
 interface SheepCardProps {
   sheep: SheepEntity;
   allSheep: SheepEntity[];
   unlockedSweaters: SweaterColor[];
+  unlockedAccessories: SheepAccessory[];
   herbalTreats: number;
   t: TranslationDict;
   onPet: () => void;
   onShear: () => void;
   onCycleSweater: () => void;
+  onCycleAccessory: () => void;
   onGiveTreat: () => void;
   onRename: (newName: string) => void;
   onClose: () => void;
@@ -29,11 +31,13 @@ export const SheepCard: React.FC<SheepCardProps> = ({
   sheep,
   allSheep,
   unlockedSweaters,
+  unlockedAccessories,
   herbalTreats,
   t,
   onPet,
   onShear,
   onCycleSweater,
+  onCycleAccessory,
   onGiveTreat,
   onRename,
   onClose,
@@ -43,7 +47,6 @@ export const SheepCard: React.FC<SheepCardProps> = ({
   const [draftName, setDraftName] = useState(sheep.name);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
-  // Close SheepCard when clicking outside on non-canvas UI elements (canvas clicks are handled by FarmCanvas)
   useEffect(() => {
     const handleOutside = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null;
@@ -79,12 +82,11 @@ export const SheepCard: React.FC<SheepCardProps> = ({
     ? allSheep.find((s) => s.id === sheep.partnerId)
     : undefined;
 
-  // Keep popup within screen bounds
   const screenX = Math.min(
-    window.innerWidth - 190,
-    Math.max(190, sheep.x * window.innerWidth)
+    window.innerWidth - 195,
+    Math.max(195, sheep.x * window.innerWidth)
   );
-  const screenY = Math.max(210, sheep.y * window.innerHeight - 62);
+  const screenY = Math.max(225, sheep.y * window.innerHeight - 62);
 
   const canShear = !isLamb && sheep.wool >= 50;
   const woolYield = sheep.wool >= 85 ? 5 : 3;
@@ -109,15 +111,16 @@ export const SheepCard: React.FC<SheepCardProps> = ({
         {colorLabel} {genderLabel} · {stageLabel} · {formatSheepAge(sheep.ageYears, t)} ·{' '}
         {personalityLabel}
       </div>
-      {(sheep.motherName || partner) && (
+      {(sheep.motherName || partner || sheep.accessory) && (
         <div className="wd-sc-sub">
           {sheep.motherName ? `${t.mother}: ${sheep.motherName}` : ''}
           {sheep.motherName && partner ? ' · ' : ''}
           {partner ? `♥ ${t.partner}: ${partner.name}` : ''}
+          {(sheep.motherName || partner) && sheep.accessory ? ' · ' : ''}
+          {sheep.accessory ? `🎀 ${t.accessories[sheep.accessory]}` : ''}
         </div>
       )}
 
-      {/* 6 Progress Bars in 2 columns (exact shot_3.webp layout & colors!) */}
       <div className="wd-sc-bars">
         <div className="wd-stat-row">
           <span className="wd-stat-label">🌿 {t.food}</span>
@@ -180,7 +183,6 @@ export const SheepCard: React.FC<SheepCardProps> = ({
         </div>
       </div>
 
-      {/* Action Buttons */}
       <div className="wd-sc-actions">
         <button type="button" className="wd-sc-btn" onClick={onPet}>
           ♥ {t.pet}
@@ -198,9 +200,15 @@ export const SheepCard: React.FC<SheepCardProps> = ({
           </button>
         )}
 
-        {herbalTreats > 0 && (sheep.health < 95 || sheep.food < 60 || sheep.water < 60) && (
+        {unlockedAccessories.length > 0 && (
+          <button type="button" className="wd-sc-btn" onClick={onCycleAccessory}>
+            🎀 {t.accessoryLabel}
+          </button>
+        )}
+
+        {herbalTreats > 0 && (
           <button type="button" className="wd-sc-btn" onClick={onGiveTreat}>
-            🌿 {t.treat}
+            🍎 {t.treat} ({herbalTreats})
           </button>
         )}
 

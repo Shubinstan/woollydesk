@@ -790,6 +790,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         farmItem.target = self
         menu.addItem(farmItem)
 
+        let gardenItem = NSMenuItem(title: "Garden & Flower Herbarium", action: #selector(onOpenGarden), keyEquivalent: "")
+        gardenItem.target = self
+        menu.addItem(gardenItem)
+
         let shopItem = NSMenuItem(title: "Shop & Village", action: #selector(onOpenShop), keyEquivalent: "")
         shopItem.target = self
         menu.addItem(shopItem)
@@ -836,6 +840,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     @objc private func onTogglePause() { sendCommandToAll(type: "TOGGLE_PAUSE", payload: nil) }
     @objc private func onOpenFarm() { openShopPanel(tab: "farm") }
+    @objc private func onOpenGarden() { openShopPanel(tab: "garden") }
     @objc private func onOpenShop() { openShopPanel(tab: "buildings") }
     @objc private func onOpenTrade() { openShopPanel(tab: "trade") }
     @objc private func onOpenBuild() { openShopPanel(tab: "landscape") }

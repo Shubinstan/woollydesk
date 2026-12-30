@@ -1,4 +1,9 @@
-import { LanguageCode, ResolvedLanguage } from '../types/farm';
+import {
+  CollectibleFlowerId,
+  LanguageCode,
+  ResolvedLanguage,
+  SheepAccessory,
+} from '../types/farm';
 
 export function resolveLanguage(setting: LanguageCode): ResolvedLanguage {
   if (setting === 'uk' || setting === 'pl' || setting === 'en') return setting;
@@ -18,12 +23,18 @@ export function resolveLanguage(setting: LanguageCode): ResolvedLanguage {
   return 'en';
 }
 
+export interface FlowerLocaleInfo {
+  name: string;
+  desc: string;
+  condition: string;
+}
+
 export interface TranslationDict {
   appName: string;
-  // Round buttons & menu
   home: string;
   tools: string;
   farm: string;
+  garden: string;
   shop: string;
   trade: string;
   build: string;
@@ -41,9 +52,11 @@ export interface TranslationDict {
   toolScythe: string;
   toolBroom: string;
   toolShovel: string;
+  toolTreat: string;
 
   // Tabs
   tabFarm: string;
+  tabGarden: string;
   tabTrade: string;
   tabBuildings: string;
   tabDecor: string;
@@ -51,7 +64,7 @@ export interface TranslationDict {
   tabHoliday: string;
   tabGuide: string;
 
-  // Sheep card
+  // Sheep & Cat inspection
   happy: string;
   hungry: string;
   thirsty: string;
@@ -69,15 +82,17 @@ export interface TranslationDict {
   food: string;
   water: string;
   energy: string;
-  health: string;
+  health: 'Health' | string;
   wool: string;
   happiness: string;
   pet: string;
   shear: string;
   sweater: string;
+  accessoryLabel: string;
   treat: string;
   nameBtn: string;
   saveName: string;
+  catSubtitle: string;
 
   // Personalities
   p_playful: string;
@@ -87,7 +102,7 @@ export interface TranslationDict {
   p_social: string;
   p_independent: string;
 
-  // Colors & sweaters
+  // Colors, sweaters & accessories
   c_white: string;
   c_cream: string;
   c_grey: string;
@@ -100,8 +115,9 @@ export interface TranslationDict {
   sw_mustard: string;
   sw_pink: string;
   sw_none: string;
+  accessories: Record<SheepAccessory, string>;
 
-  // Economy & Farm overview
+  // Economy, Knitting Chest & Garden
   coins: string;
   lightWool: string;
   darkWool: string;
@@ -110,7 +126,9 @@ export interface TranslationDict {
   allUnlocked: string;
   haySupply: string;
   herbalTreats: string;
+  flowerSeeds: string;
   flockTitle: string;
+  catSectionTitle: string;
   needsAttention: string;
   memoriesTitle: string;
   memoriesEmpty: string;
@@ -120,6 +138,7 @@ export interface TranslationDict {
   tradingPostBonus: string;
   buyHay: string;
   buyTreat: string;
+  buySeedPacket: string;
   adoptSheepTitle: string;
   adoptBtn: string;
   unlocksAtWool: (n: number) => string;
@@ -127,6 +146,27 @@ export interface TranslationDict {
   buyAndPlace: string;
   owned: string;
   buyBtn: string;
+  knitBtn: string;
+  knittingChestTitle: string;
+  knittingChestSub: string;
+
+  // Garden & Herbarium
+  gardenBedsTitle: string;
+  gardenBedsSub: string;
+  noGardenPlotsHint: string;
+  plantSeedBtn: string;
+  waterBtn: string;
+  harvestBtn: string;
+  growingLabel: string;
+  herbariumTitle: string;
+  herbariumSub: (found: number, total: number) => string;
+  discoveredCount: (n: number) => string;
+  undiscoveredHintPrefix: string;
+  flowerDiscoveredToast: (name: string) => string;
+  melissaGiftToast: (catName: string, flowerName: string) => string;
+  bellCalledToast: string;
+  vetHealedToast: string;
+  shootingStarToast: string;
 
   // Landscape / Build mode
   woodFence: string;
@@ -134,6 +174,7 @@ export interface TranslationDict {
   whiteFence: string;
   whiteGate: string;
   gardenPath: string;
+  stonePath: string;
   moveItems: string;
   removeItems: string;
   doneBuilding: string;
@@ -153,7 +194,7 @@ export interface TranslationDict {
   notEnoughCoins: string;
   storageFull: string;
 
-  // Settings (1:1 ui_settings.webp)
+  // Settings
   settingsTitle: string;
   secLanguage: string;
   langLabel: string;
@@ -235,14 +276,17 @@ export interface TranslationDict {
   confirmResetText: string;
   cancelBtn: string;
 
-  // Items localized names & descriptions
   items: Record<string, { name: string; desc: string }>;
+  flowers: Record<CollectibleFlowerId, FlowerLocaleInfo>;
   guideSections: Array<{ title: string; body: string }>;
 }
 
 const ITEMS_EN: Record<string, { name: string; desc: string }> = {
   waterTrough: { name: 'Water Trough', desc: 'Fresh water for your flock. Rain refills it automatically.' },
-  hayFeeder: { name: 'Hay Feeder', desc: 'Holds hay for hungry sheep, especially in winter.' },
+  hayFeeder: { name: 'Hay Feeder', desc: 'Holds fragrant hay for hungry sheep, especially in winter.' },
+  farmBell: { name: 'Pasture Bell', desc: 'Ring it to gently call all roaming sheep home to the pen.' },
+  gardenPlot: { name: 'Flower Garden Bed', desc: 'A raised wooden planter with 3 soil slots to grow collectible blooms.' },
+  vetClinic: { name: 'Veterinary Cottage', desc: 'Warm herbal clinic with a weathervane. Gently heals and comforts your flock.' },
   tradingPost: { name: 'Trading Post', desc: 'A little wool stall. Gives +35% more coins for your wool.' },
   barn: { name: 'Barn', desc: 'Shelter for 4 sheep in rain, snow and at night. Stores 30 more hay.' },
   woolStorage: { name: 'Wool Storage', desc: 'Room for 40 more wool.' },
@@ -274,7 +318,10 @@ const ITEMS_EN: Record<string, { name: string; desc: string }> = {
 
 const ITEMS_UK: Record<string, { name: string; desc: string }> = {
   waterTrough: { name: 'Напувалка', desc: 'Свіжа вода для отари. Дощ наповнює її автоматично.' },
-  hayFeeder: { name: 'Годівниця для сіна', desc: 'Зберігає сіно для голодних овечок, особливо взимку.' },
+  hayFeeder: { name: 'Годівниця для сіна', desc: 'Зберігає запашне сіно для овечок, особливо взимку.' },
+  farmBell: { name: 'Пастуший дзвіночок', desc: 'Подзвоніть, щоб лагідно покликати всіх овечок до загону.' },
+  gardenPlot: { name: 'Садова клумба', desc: 'Дерев’яна грядка на 3 лунки для вирощування колекційних квітів.' },
+  vetClinic: { name: 'Ветеринарний будиночок', desc: 'Затишна трав’яна клініка з флюгером. Лікує та зігріває всю отару.' },
   tradingPost: { name: 'Торгова ятка', desc: 'Маленька крамничка вовни. Дає на 35% більше монет за вовну.' },
   barn: { name: 'Стайня (Амбар)', desc: 'Захисток для 4 овець у дощ, сніг та вночі. Вміщує +30 сіна.' },
   woolStorage: { name: 'Сховище вовни', desc: 'Місце ще для 40 одиниць вовни.' },
@@ -306,7 +353,10 @@ const ITEMS_UK: Record<string, { name: string; desc: string }> = {
 
 const ITEMS_PL: Record<string, { name: string; desc: string }> = {
   waterTrough: { name: 'Poidło', desc: 'Świeża woda dla stada. Deszcz napełnia je automatycznie.' },
-  hayFeeder: { name: 'Paśnik na siano', desc: 'Mieści siano dla głodnych owiec, szczególnie zimą.' },
+  hayFeeder: { name: 'Paśnik na siano', desc: 'Mieści pachnące siano dla owiec, szczególnie zimą.' },
+  farmBell: { name: 'Dzwonek pasterski', desc: 'Zadzwoń, aby łagodnie zawołać wszystkie owieczki do zagrody.' },
+  gardenPlot: { name: 'Grządka kwiatowa', desc: 'Drewniana rabata z 3 miejscami do uprawy rzadkich kwiatów.' },
+  vetClinic: { name: 'Domek weterynarza', desc: 'Przytulna klinika ziołowa z wiatrowskazem. Leczy i ogrzewa stado.' },
   tradingPost: { name: 'Stragan z wełną', desc: 'Małe stoisko handlowe. Daje +35% więcej monet za wełnę.' },
   barn: { name: 'Stodoła', desc: 'Schronienie dla 4 owiec w deszczu, śniegu i w nocy. Mieści +30 siana.' },
   woolStorage: { name: 'Magazyn wełny', desc: 'Miejsce na 40 dodatkowych sztuk wełny.' },
@@ -336,36 +386,193 @@ const ITEMS_PL: Record<string, { name: string; desc: string }> = {
   holiday_zvizdaGold: { name: 'Złota gwiazda kolędnicza', desc: 'Złota gwiazda kolędnicza na drzewcu. Świeci w nocy.' },
 };
 
-const ITEMS_RU: Record<string, { name: string; desc: string }> = {
-  waterTrough: { name: 'Поилка', desc: 'Свежая вода для овечек. Дождь наполняет её автоматически.' },
-  hayFeeder: { name: 'Кормушка для сена', desc: 'Хранит сено для голодных овец, особенно зимой.' },
-  tradingPost: { name: 'Торговая лавка', desc: 'Уютный прилавок шерсти. Даёт +35% монет при продаже шерсти.' },
-  barn: { name: 'Амбар', desc: 'Укрытие для 4 овец в дождь, снег и ночью. Вмещает +30 сена.' },
-  woolStorage: { name: 'Хранилище шерсти', desc: 'Место ещё для 40 единиц шерсти.' },
-  gardenShed: { name: 'Садовый сарайчик', desc: 'Уютный голубой домик с цветочными горшками.' },
-  lineHouse: { name: 'Маленький белый домик', desc: 'Небольшой белый дом с молодым деревцем рядом.' },
-  pinkCottage: { name: 'Розовый коттедж', desc: 'Черепичная крыша и ромашки у двери.' },
-  whiteHata: { name: 'Белая хата с маками', desc: 'Белёная хата под соломенной крышей с красными маками.' },
-  lavenderCottage: { name: 'Лавандовый коттедж', desc: 'Сланцевая крыша, зелёные стены и лаванда у порога.' },
-  whiteCottage: { name: 'Деревянная хижина', desc: 'Круглое окно, красная дверь, лыжи у стены и огоньки под крышей.' },
-  paintedHata: { name: 'Расписная хата', desc: 'Соломенная крыша, народная роспись над дверью и подсолнухи.' },
-  aFrameCabin: { name: 'Домик-шалаш', desc: 'Высокая треугольная крыша и тёплое светящееся окно.' },
-  forestCottage: { name: 'Лесной коттедж', desc: 'Шалфейные стены, крутая тёмная крыша и ели по бокам.' },
-  logCabin: { name: 'Коттедж с красной дверью', desc: 'Красная дверь, мансардное окно и фонари, светящиеся ночью.' },
-  lantern: { name: 'Уличный фонарь', desc: 'Освещает дорожки тёплым светом в сумерках и ночью.' },
-  decor_tree: { name: 'Луговое дерево', desc: 'Меняет листву весной, летом, осенью и зимой.' },
-  decor_blossomTree: { name: 'Цветущая яблоня', desc: 'Цветёт розовым весной и приносит красные яблоки летом.' },
-  decor_bush: { name: 'Цветные кустики', desc: 'Сказочные кусты со снежными шапками зимой.' },
-  flower_0: { name: 'Полевой цветок', desc: 'Яркий цветок в траве.' },
-  flower_2: { name: 'Белая ромашка', desc: 'Нежная луговая ромашка.' },
-  holiday_christmasTree: { name: 'Праздничная ёлка', desc: 'Нарядная ёлка с подарками. Светится ночью.' },
-  holiday_garlandWarm: { name: 'Тёплая гирлянда', desc: 'Золотистые лампочки на деревянных столбиках.' },
-  holiday_garlandColor: { name: 'Цветная гирлянда', desc: 'Праздничные разноцветные огоньки, светящиеся ночью.' },
-  holiday_stockingLine: { name: 'Вязаные носочки', desc: 'Уютные праздничные носочки на верёвочке.' },
-  holiday_didukhPoppy: { name: 'Дидух с маками', desc: 'Традиционный пшеничный сноп с маками.' },
-  holiday_didukhSunflower: { name: 'Дидух с подсолнухами', desc: 'Праздничный сноп с подсолнухами.' },
-  holiday_zvizdaRed: { name: 'Красная звезда', desc: 'Рождественская звезда на шесте. Светится ночью.' },
-  holiday_zvizdaGold: { name: 'Золотая звезда', desc: 'Золотая рождественская звезда на шесте. Светится ночью.' },
+const FLOWERS_EN: Record<CollectibleFlowerId, FlowerLocaleInfo> = {
+  meadow_daisy: {
+    name: 'Meadow Daisy',
+    desc: 'Sun-kissed white petals with a warm honey heart.',
+    condition: 'Blooms in sunny meadows or in your garden bed.',
+  },
+  golden_buttercup: {
+    name: 'Golden Buttercup',
+    desc: 'Shines like a tiny drop of morning sunshine.',
+    condition: 'Blooms near happy sheep on clear days or in a garden bed.',
+  },
+  crimson_poppy: {
+    name: 'Crimson Poppy',
+    desc: 'Velvety scarlet petals swaying gently in the breeze.',
+    condition: 'Appears beside garden paths or grows from seeds.',
+  },
+  royal_lavender: {
+    name: 'Royal Lavender',
+    desc: 'Fragrant violet spikes loved by bees and butterflies.',
+    condition: 'Grows in well-watered garden beds.',
+  },
+  sweet_clover: {
+    name: 'Sweet Pink Clover',
+    desc: 'Nectar-rich clover blossom — a favourite sheep delicacy.',
+    condition: 'Sprouts where you hand-feed an apple/clover treat to a sheep!',
+  },
+  dewdrop_bluebell: {
+    name: 'Dewdrop Bluebell',
+    desc: 'Delicate sky-blue bells holding tiny silver raindrops.',
+    condition: 'Blooms during rain or right after wiping puddles.',
+  },
+  autumn_crocus: {
+    name: 'Autumn Saffron Crocus',
+    desc: 'Lilac chalice petals with bright golden stamens.',
+    condition: 'Hidden beneath autumn leaf piles — sweep leaves to uncover!',
+  },
+  frost_snowdrop: {
+    name: 'Frost Snowdrop',
+    desc: 'Brave ivory bell blooming right through winter snow.',
+    condition: 'Hidden under winter snow drifts — clear snow to find!',
+  },
+  moonlight_lily: {
+    name: 'Moonlight Water Lily',
+    desc: 'Silvery-blue petals that softly glow after sunset.',
+    condition: 'Opens only at night near the pond or glowing lanterns.',
+  },
+  rainbow_iris: {
+    name: 'Rainbow Iris',
+    desc: 'Shimmering violet-gold petals kissed by after-rain light.',
+    condition: 'Blooms by the pond while a rainbow arches across the sky!',
+  },
+  melissa_blossom: {
+    name: 'Melissa Lemon-Balm Flower',
+    desc: 'Rare rosy-lilac blossom named after a beloved black Scottish Fold cat.',
+    condition: 'Found as a gift when you pet the cat and she explores happily!',
+  },
+  starlight_edelweiss: {
+    name: 'Starlight Edelweiss',
+    desc: 'Velvety star-shaped alpine bloom dusted with stardust.',
+    condition: 'Appears on clear nights when a shooting star crosses the sky!',
+  },
+};
+
+const FLOWERS_UK: Record<CollectibleFlowerId, FlowerLocaleInfo> = {
+  meadow_daisy: {
+    name: 'Лугова ромашка',
+    desc: 'Білосніжні пелюстки з теплим медовим серденьком.',
+    condition: 'Квітне на сонячному лузі або на садовій клумбі.',
+  },
+  golden_buttercup: {
+    name: 'Золотий жовтець',
+    desc: 'Сяє у траві, мов краплинка ранкового сонця.',
+    condition: 'З’являється біля щасливих овечок або виростає на клумбі.',
+  },
+  crimson_poppy: {
+    name: 'Червоний мак',
+    desc: 'Оксамитові червоні пелюстки, що гойдаються на вітрі.',
+    condition: 'Росте вздовж садових стежок або з насіння на грядці.',
+  },
+  royal_lavender: {
+    name: 'Королівська лаванда',
+    desc: 'Запашні фіолетові суцвіття, які обожнюють метелики.',
+    condition: 'Виростає на добре политій садовій клумбі.',
+  },
+  sweet_clover: {
+    name: 'Медова конюшина',
+    desc: 'Ніжно-рожева конюшина — улюблений смаколик отари.',
+    condition: 'Проростає там, де ви пригостили овечку смаколиком із руки!',
+  },
+  dewdrop_bluebell: {
+    name: 'Росяний дзвіночок',
+    desc: 'Блакитні дзвіночки зі срібними краплинами дощу.',
+    condition: 'Розквітає під час дощу або після прибирання калюж.',
+  },
+  autumn_crocus: {
+    name: 'Осінній шафран',
+    desc: 'Бузкові пелюстки з яскраво-золотистою серединкою.',
+    condition: 'Ховається під купами осіннього листя — розчистьте мітлою!',
+  },
+  frost_snowdrop: {
+    name: 'Зимовий підсніжник',
+    desc: 'Тендітна біла квітка, що пробивається крізь сніг.',
+    condition: 'Ховається під кучугурами снігу — розчистьте лопатою!',
+  },
+  moonlight_lily: {
+    name: 'Місячна лілія',
+    desc: 'Сріблясто-блакитна квітка, що ніжно світиться після заходу сонця.',
+    condition: 'Розкривається лише вночі біля ставка або ліхтарів.',
+  },
+  rainbow_iris: {
+    name: 'Райдужний ірис',
+    desc: 'Переливчасті пелюстки, осяяні світлом після дощу.',
+    condition: 'З’являється біля ставка, коли в небі сяє веселка!',
+  },
+  melissa_blossom: {
+    name: 'Квітка меліси',
+    desc: 'Рідкісний ніжно-рожевий цвіт, названий на честь улюбленої висловухої киці.',
+    condition: 'Дарунок від киці, коли її погладити й вона гуляє в гарному настрої!',
+  },
+  starlight_edelweiss: {
+    name: 'Зоряний едельвейс',
+    desc: 'Оксамитова квітка-зірочка, притрушена зоряним пилом.',
+    condition: 'З’являється ясної ночі після падіння зірки в небі!',
+  },
+};
+
+const FLOWERS_PL: Record<CollectibleFlowerId, FlowerLocaleInfo> = {
+  meadow_daisy: {
+    name: 'Stokrotka łąkowa',
+    desc: 'Śnieżnobiałe płatki z ciepłym miodowym środkiem.',
+    condition: 'Kwitnie na słonecznej łące lub na grządce kwiatowej.',
+  },
+  golden_buttercup: {
+    name: 'Złoty jaskier',
+    desc: 'Błyszczy w trawie jak kropelka porannego słońca.',
+    condition: 'Pojawia się przy szczęśliwych owcach lub rośnie na grządce.',
+  },
+  crimson_poppy: {
+    name: 'Szkarłatny mak',
+    desc: 'Aksamitne czerwone płatki kołyszące się na wietrze.',
+    condition: 'Rośnie wzdłuż ścieżek lub z nasion na grządce.',
+  },
+  royal_lavender: {
+    name: 'Królewska lawenda',
+    desc: 'Pachnące fioletowe kłosy uwielbiane przez motyle.',
+    condition: 'Wyrasta na dobrze podlanej grządce kwiatowej.',
+  },
+  sweet_clover: {
+    name: 'Słodka koniczyna',
+    desc: 'Różowy kwiat koniczyny — ulubiony przysmak owieczek.',
+    condition: 'Kiełkuje tam, gdzie nakarmisz owieczkę przysmakiem z dłoni!',
+  },
+  dewdrop_bluebell: {
+    name: 'Rosisty dzwonek',
+    desc: 'Błękitne dzwoneczki z kropelkami świeżego deszczu.',
+    condition: 'Rozkwita w czasie deszczu lub po sprzątnięciu kałuż.',
+  },
+  autumn_crocus: {
+    name: 'Jesienny krokus',
+    desc: 'Liliowe płatki ze złocistym środkiem.',
+    condition: 'Ukryty pod stertami jesiennych liści — zamieć miotłą!',
+  },
+  frost_snowdrop: {
+    name: 'Zimowy przebiśnieg',
+    desc: 'Dzielny biały kwiatek przebijający się przez śnieg.',
+    condition: 'Ukryty pod zaspami śniegu — odśnież łopatą, aby go znaleźć!',
+  },
+  moonlight_lily: {
+    name: 'Księżycowa lilia',
+    desc: 'Srebrzyste płatki delikatnie świecące po zachodzie słońca.',
+    condition: 'Otwiera się tylko w nocy przy stawie lub latarniach.',
+  },
+  rainbow_iris: {
+    name: 'Tęczowy irys',
+    desc: 'Mieniące się płatki skąpane w świetle po deszczu.',
+    condition: 'Kwitnie nad stawem, gdy na niebie pojawia się tęcza!',
+  },
+  melissa_blossom: {
+    name: 'Kwiat melisy',
+    desc: 'Rzadki różowo-liliowy kwiat nazwany na cześć ukochanej czarnej kotki.',
+    condition: 'Prezent od kotki, gdy ją pogłaszczesz i wesoło spaceruje po łące!',
+  },
+  starlight_edelweiss: {
+    name: 'Gwiezdna szarotka',
+    desc: 'Aksamitny kwiat w kształcie gwiazdki oprószony gwiezdnym pyłem.',
+    condition: 'Pojawia się w pogodną noc, gdy spadnie gwiazda!',
+  },
 };
 
 export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
@@ -374,6 +581,7 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     home: 'Home',
     tools: 'Tools',
     farm: 'Farm',
+    garden: 'Garden',
     shop: 'Shop',
     trade: 'Trade',
     build: 'Build',
@@ -385,18 +593,20 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     quit: 'Quit WoollyDesk',
     macPreviewToggle: 'Mac Desktop Preview',
 
-    toolHand: 'Hand',
-    toolShears: 'Shears',
-    toolScythe: 'Scythe',
-    toolBroom: 'Broom',
+    toolHand: 'Hand (Pet & Lift)',
+    toolShears: 'Wool Shears',
+    toolScythe: 'Hay Scythe',
+    toolBroom: 'Leaf & Puddle Broom',
     toolShovel: 'Snow Shovel',
+    toolTreat: 'Hand Treat (Apple)',
 
     tabFarm: 'Farm',
+    tabGarden: 'Garden',
     tabTrade: 'Trade',
     tabBuildings: 'Buildings',
     tabDecor: 'Decor',
     tabLandscape: 'Build',
-    tabHoliday: 'Holiday',
+    tabHoliday: 'Wardrobe',
     tabGuide: 'Guide',
 
     happy: 'Happy',
@@ -422,9 +632,11 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     pet: 'Pet',
     shear: 'Shear',
     sweater: 'Sweater',
+    accessoryLabel: 'Outfit',
     treat: 'Treat',
     nameBtn: 'Name',
     saveName: 'Save',
+    catSubtitle: 'Black Scottish Fold · Purrs, chases butterflies & finds rare blooms',
 
     p_playful: 'Playful',
     p_shy: 'Shy',
@@ -438,13 +650,23 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     c_grey: 'Grey',
     c_brown: 'Brown',
     c_black: 'Black',
-    sw_red: 'Red Sweater',
+    sw_red: 'Crimson Sweater',
     sw_green: 'Fir Green Sweater',
-    sw_cream: 'Cream Sweater',
-    sw_blue: 'Blue Sweater',
-    sw_mustard: 'Mustard Sweater',
-    sw_pink: 'Pink Sweater',
+    sw_cream: 'Cream Cable Sweater',
+    sw_blue: 'Sky Blue Sweater',
+    sw_mustard: 'Honey Mustard Sweater',
+    sw_pink: 'Rose Pink Sweater',
     sw_none: 'No sweater',
+    accessories: {
+      scarf_red: 'Knitted Berry Scarf',
+      beret_berry: 'Cozy Artist Beret',
+      bow_ribbon: 'Silk Ribbon Bow',
+      flower_crown: 'Meadow Flower Crown',
+      raincoat_yellow: 'Sunny Raincoat Hood',
+      winter_earmuffs: 'Fluffy Winter Earmuffs',
+      heart_cape: 'Knitted Heart Cape',
+      bell_collar: 'Golden Shepherd Bell',
+    },
 
     coins: 'Coins',
     lightWool: 'Light wool',
@@ -453,8 +675,10 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     nextUnlockGoal: 'Next shop unlock',
     allUnlocked: 'All village buildings unlocked!',
     haySupply: 'Hay stored',
-    herbalTreats: 'Herbal treats',
+    herbalTreats: 'Apple & clover treats',
+    flowerSeeds: 'Flower seeds',
     flockTitle: 'Your flock',
+    catSectionTitle: 'Farm companion',
     needsAttention: 'Needs attention',
     memoriesTitle: 'Memories',
     memoriesEmpty: 'Old friends who turned into soft clouds will be remembered here.',
@@ -463,7 +687,8 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     sellAllWool: 'Sell all wool',
     tradingPostBonus: 'Trading Post bonus active (+35%)',
     buyHay: 'Bundle of Hay (+10)',
-    buyTreat: 'Herbal Treat (+1)',
+    buyTreat: 'Hand Treat (+2)',
+    buySeedPacket: 'Flower Seed Packet (+3)',
     adoptSheepTitle: 'Adopt a young sheep',
     adoptBtn: 'Adopt',
     unlocksAtWool: (n) => `unlocks at ${n} wool`,
@@ -471,18 +696,39 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     buyAndPlace: 'Buy & place',
     owned: 'Unlocked',
     buyBtn: 'Buy',
+    knitBtn: 'Knit',
+    knittingChestTitle: 'Knitting Chest & Sheep Wardrobe',
+    knittingChestSub: 'Knit cosy outfits from your own sheared wool or unlock them with coins, then dress any sheep from its card!',
 
-    woodFence: 'Wooden Fence',
-    woodGate: 'Wooden Gate',
+    gardenBedsTitle: 'Flower Garden Beds',
+    gardenBedsSub: 'Plant seeds, water them (or wait for gentle rain), and harvest rare blooms for your Herbarium!',
+    noGardenPlotsHint: 'Place a Flower Garden Bed from the Buildings tab to plant seeds.',
+    plantSeedBtn: 'Plant seed',
+    waterBtn: 'Water',
+    harvestBtn: 'Harvest bloom',
+    growingLabel: 'Growing',
+    herbariumTitle: 'Flower Herbarium Collection',
+    herbariumSub: (found, total) => `Discovered ${found} of ${total} meadow & garden flowers. Click sparkling wild blooms on the pasture to collect them!`,
+    discoveredCount: (n) => `Collected: ${n}`,
+    undiscoveredHintPrefix: 'How to find:',
+    flowerDiscoveredToast: (name) => `🌸 Collected flower: ${name}!`,
+    melissaGiftToast: (cat, flower) => `🐾 ${cat} found a rare bloom for you: ${flower}!`,
+    bellCalledToast: '🔔 The pasture bell rings — the flock trots home!',
+    vetHealedToast: '✚ Veterinary care refreshed and healed your flock!',
+    shootingStarToast: '🌠 Wish made on a shooting star! (+8 coins)',
+
+    woodFence: 'Wooden Split-Rail Fence',
+    woodGate: 'Wooden Swinging Gate',
     whiteFence: 'White Picket Fence',
     whiteGate: 'White Picket Gate',
-    gardenPath: 'Garden Path',
-    moveItems: 'Move Items',
-    removeItems: 'Remove',
+    gardenPath: 'Sandy Meadow Path',
+    stonePath: 'Cobblestone Path',
+    moveItems: 'Move Buildings & Decor',
+    removeItems: 'Remove Items',
     doneBuilding: 'Done',
     buildHintPlace: 'Click on the meadow to place. Press Esc when done.',
     buildHintFence: 'Click and drag between two points to draw a fence or gate.',
-    buildHintPath: 'Hold and drag across the grass to lay a sandy pebble path.',
+    buildHintPath: 'Hold LMB and drag across the grass to paint a smooth path.',
     buildHintErase: 'Click any building, fence, or path to remove it.',
     refillWater: 'Refill water',
     breakIce: 'Break ice & refill',
@@ -502,13 +748,13 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
 
     secWeatherTime: 'Weather and time',
     realWeatherTitle: 'Real weather for my area',
-    realWeatherSub: 'Uses approximate location (~10 km). Leave city empty to detect automatically.',
+    realWeatherSub: 'Blends local weather with gentle living weather shifts and after-rain rainbows.',
     cityPlaceholder: 'City (optional)',
     applyBtn: 'Apply',
     weatherLabel: 'Weather',
     seasonLabel: 'Season',
     timeOfDayLabel: 'Time of day',
-    auto: 'Automatic',
+    auto: 'Living Cycle (Auto)',
     autoCalendar: 'Automatic (calendar)',
     followClock: 'Follow my clock',
     alwaysDay: 'Always day',
@@ -526,18 +772,18 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
 
     secDesktop: 'Desktop',
     sheepAboveIconsTitle: 'Sheep above desktop icons',
-    sheepAboveIconsSub: 'Sheep can be clicked.',
+    sheepAboveIconsSub: 'Sheep and cat can be petted and gently lifted with your mouse.',
     roundButtonsTitle: 'Round buttons on the desktop',
-    roundButtonsSub: 'Farm, shop and tools.',
+    roundButtonsSub: 'Farm, garden, shop and tools.',
     autumnLeavesIconsTitle: 'Autumn leaves on icons',
-    autumnLeavesIconsSub: 'Leaves settle on desktop icons, roofs and the Dock.',
+    autumnLeavesIconsSub: 'Leaves settle gently in autumn.',
     showNamesHoverTitle: 'Show names on hover',
     showMoodBubblesTitle: 'Show mood bubbles',
     sonomaTip: 'Tip (macOS): If windows move aside when clicking grass, set System Settings → Desktop & Dock → Click wallpaper to reveal desktop → Only in Stage Manager.',
 
     secHangingStars: 'Hanging stars',
     starsUnderBarTitle: 'Stars under the menu bar',
-    starsUnderBarSub: 'From the shop (Holiday).',
+    starsUnderBarSub: 'From the Wardrobe & Holiday tab.',
     starsHangLabel: 'Stars hang',
     behindWindows: 'Behind windows',
     overWindows: 'Over windows',
@@ -565,34 +811,35 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
 
     secSound: 'Sound',
     ambientSoundTitle: 'Ambient sound',
-    ambientSoundSub: 'Rain, wind and soft bleats.',
-    toolSoundsTitle: 'Tool sounds',
-    toolSoundsSub: 'Sweeping and the snow shovel.',
+    ambientSoundSub: 'Rain, wind, birds and soft bleats.',
+    toolSoundsTitle: 'Tool & interaction sounds',
+    toolSoundsSub: 'Purrs, bell chimes, shears, sweeping and snow shovel.',
 
     secFarmReset: 'Farm',
     startNewFarmTitle: 'Start a new farm',
-    startNewFarmSub: 'Your sheep, names and fences are replaced.',
+    startNewFarmSub: 'Your sheep, garden and fences are refreshed.',
     startOverBtn: 'Start over…',
-    confirmResetText: 'Start a fresh farm with Vitalii & Diana? Current buildings and fences will reset.',
+    confirmResetText: 'Start a fresh farm? Current buildings, fences and garden beds will reset.',
     cancelBtn: 'Cancel',
 
     items: ITEMS_EN,
+    flowers: FLOWERS_EN,
     guideSections: [
       {
-        title: '1. Living on your wallpaper',
-        body: 'Your farm lives quietly behind all open app windows. Clicks on empty grass pass straight through to your desktop files and folders. Click directly on a sheep, gate, cottage, or the two round edge buttons to interact.',
+        title: '1. Lift, pet & feed on your desktop',
+        body: 'Click any sheep or your Scottish Fold cat to meet and pet them — or hold the left mouse button and drag to lift and carry them anywhere with dangling paws! Pick the Hand Treat tool to lure hungry sheep and feed them crisp apples & clover.',
       },
       {
-        title: '2. Caring for your flock',
-        body: 'Sheep graze tall grass tufts on the meadow and drink from the pond or water troughs. In winter or busy flocks, mow grass with the Scythe or buy hay for Hay Feeders. Nothing bad ever happens while your computer is asleep or turned off.',
+        title: '2. Snow drifts, leaf piles & rain puddles',
+        body: 'Snow, autumn leaves, and rain puddles block sheep paths! Hold the left mouse button and sweep across them (either directly or with the Broom / Snow Shovel) to clear the way — you may uncover hidden coins, Frost Snowdrops, or Autumn Crocuses!',
       },
       {
-        title: '3. Wool, trading & building',
-        body: 'When a sheep’s fleece grows medium or full, shear it and sell the wool on the Trade tab. Dark wool (grey, brown, black sheep) sells for more, and a Trading Post boosts all wool prices by 35%. Every fleece you ever collect unlocks new cottages!',
+        title: '3. Flower gardening & 12-bloom Herbarium',
+        body: 'Plant seeds in wooden Garden Beds, water them (or let rain water them), and watch rare flowers appear under special conditions: rainbows after rain, clear starry nights, hand-feeding sheep, or gifts discovered by your cat!',
       },
       {
-        title: '4. Seasons, broom & snow shovel',
-        body: 'In autumn, leaves pile up; in winter, snow drifts appear. Pick the Broom or Snow Shovel from the Tools circle and drag across piles to tidy the pasture (you might even uncover hidden coins!).',
+        title: '4. Veterinary Cottage & Knitting Chest',
+        body: 'Build a Veterinary Cottage to keep your flock healthy and warm, ring the Pasture Bell to gather everyone home, and knit scarves, berets, flower crowns, raincoats and capes in the Wardrobe tab using your own sheared wool!',
       },
     ],
   },
@@ -602,6 +849,7 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     home: 'Дім',
     tools: 'Інструменти',
     farm: 'Ферма',
+    garden: 'Сад',
     shop: 'Магазин',
     trade: 'Торгівля',
     build: 'Будівництво',
@@ -613,18 +861,20 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     quit: 'Вийти з WoollyDesk',
     macPreviewToggle: 'Макет екрана Mac',
 
-    toolHand: 'Рука',
-    toolShears: 'Ножиці',
-    toolScythe: 'Коса',
-    toolBroom: 'Мітла',
+    toolHand: 'Рука (Гладити й переносити)',
+    toolShears: 'Ножиці для вовни',
+    toolScythe: 'Коса для трави',
+    toolBroom: 'Мітла (Листя й калюжі)',
     toolShovel: 'Снігова лопата',
+    toolTreat: 'Смаколик з руки (Яблучко)',
 
     tabFarm: 'Ферма',
+    tabGarden: 'Сад',
     tabTrade: 'Торгівля',
     tabBuildings: 'Будівлі',
     tabDecor: 'Декор',
     tabLandscape: 'Будувати',
-    tabHoliday: 'Свята',
+    tabHoliday: 'Гардероб',
     tabGuide: 'Посібник',
 
     happy: 'Щаслива',
@@ -650,9 +900,11 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     pet: 'Погладити',
     shear: 'Стригти',
     sweater: 'Светр',
+    accessoryLabel: 'Вбрання',
     treat: 'Смаколик',
     nameBtn: 'Ім’я',
     saveName: 'Зберегти',
+    catSubtitle: 'Чорна шотландська висловуха киця · Муркоче, ловить метеликів і знаходить рідкісні квіти',
 
     p_playful: 'Грайлива',
     p_shy: 'Сором’язлива',
@@ -669,10 +921,20 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     sw_red: 'Червоний светр',
     sw_green: 'Хвойний светр',
     sw_cream: 'Кремовий светр',
-    sw_blue: 'Синій светр',
+    sw_blue: 'Блакитний светр',
     sw_mustard: 'Гірчичний светр',
     sw_pink: 'Рожевий светр',
     sw_none: 'Без светра',
+    accessories: {
+      scarf_red: 'В’язаний шарфик',
+      beret_berry: 'Французький беретик',
+      bow_ribbon: 'Шовковий бантик',
+      flower_crown: 'Віночок із квітів',
+      raincoat_yellow: 'Жовтий дощовичок',
+      winter_earmuffs: 'Пухнасті зимові навушники',
+      heart_cape: 'Накидка з сердечком',
+      bell_collar: 'Золотий дзвіночок',
+    },
 
     coins: 'Монети',
     lightWool: 'Світла вовна',
@@ -681,8 +943,10 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     nextUnlockGoal: 'Наступне відкриття',
     allUnlocked: 'Усі будівлі містечка відкрито!',
     haySupply: 'Запас сіна',
-    herbalTreats: 'Трав’яні смаколики',
+    herbalTreats: 'Яблучні смаколики',
+    flowerSeeds: 'Насіння квітів',
     flockTitle: 'Ваша отара',
+    catSectionTitle: 'Улюблениця ферми',
     needsAttention: 'Потребують уваги',
     memoriesTitle: 'Спогади',
     memoriesEmpty: 'Тут зберігатимуться імена старих друзів, які стали легкими хмаринками.',
@@ -691,7 +955,8 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     sellAllWool: 'Продати всю вовну',
     tradingPostBonus: 'Бонус Торгової ятки активний (+35%)',
     buyHay: 'Оберемок сіна (+10)',
-    buyTreat: 'Трав’яний смаколик (+1)',
+    buyTreat: 'Смаколик із руки (+2)',
+    buySeedPacket: 'Пакетик насіння квітів (+3)',
     adoptSheepTitle: 'Придбати молоду овечку',
     adoptBtn: 'Купити',
     unlocksAtWool: (n) => `відкриється за ${n} вовни`,
@@ -699,18 +964,39 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     buyAndPlace: 'Купити й поставити',
     owned: 'Відкрито',
     buyBtn: 'Купити',
+    knitBtn: 'Зв’язати',
+    knittingChestTitle: 'В’язальна скринька та Гардероб',
+    knittingChestSub: 'В’яжіть затишне вбрання з власної настриженої вовни або відкривайте за монети, а потім одягайте овечок у їхній картці!',
+
+    gardenBedsTitle: 'Садові клумби',
+    gardenBedsSub: 'Висаджуйте насіння, поливайте його (або зачекайте на дощик) і збирайте квіти до свого Гербарію!',
+    noGardenPlotsHint: 'Поставте Садову клумбу у вкладці Будівлі, щоб вирощувати квіти.',
+    plantSeedBtn: 'Посадити',
+    waterBtn: 'Полити',
+    harvestBtn: 'Зібрати квітку',
+    growingLabel: 'Росте',
+    herbariumTitle: 'Колекція квітів (Гербарій)',
+    herbariumSub: (found, total) => `Знайдено ${found} із ${total} рідкісних квітів. Натискайте на сяючі дикі квіти на лузі, щоб зібрати їх у колекцію!`,
+    discoveredCount: (n) => `Зібрано: ${n}`,
+    undiscoveredHintPrefix: 'Як знайти:',
+    flowerDiscoveredToast: (name) => `🌸 Нова квітка в колекції: ${name}!`,
+    melissaGiftToast: (cat, flower) => `🐾 ${cat} знайшла для вас рідкісну квітку: ${flower}!`,
+    bellCalledToast: '🔔 Дзвенить пастуший дзвіночок — овечки біжать додому!',
+    vetHealedToast: '✚ Ветеринарний будиночок підлікував та зігрів отару!',
+    shootingStarToast: '🌠 Бажання на падаючу зірку здійснилося! (+8 монет)',
 
     woodFence: 'Дерев’яний паркан',
     woodGate: 'Дерев’яна хвіртка',
     whiteFence: 'Білий парканчик',
     whiteGate: 'Біла хвіртка',
-    gardenPath: 'Садова стежка',
-    moveItems: 'Перемістити',
+    gardenPath: 'Піщана садова стежка',
+    stonePath: 'Кам’яна бруківка',
+    moveItems: 'Перемістити будівлі',
     removeItems: 'Прибрати',
     doneBuilding: 'Готово',
     buildHintPlace: 'Клацніть на лузі, щоб поставити. Натисніть Esc для завершення.',
     buildHintFence: 'Затисніть і протягніть між двома точками, щоб збудувати паркан або хвіртку.',
-    buildHintPath: 'Затисніть і ведіть по траві, щоб прокласти піщану стежку.',
+    buildHintPath: 'Затисніть ЛКМ і ведіть по траві, щоб прокласти плавну доріжку.',
     buildHintErase: 'Клацніть на будівлю, паркан чи стежку, щоб прибрати.',
     refillWater: 'Долити води',
     breakIce: 'Розбити лід і налити',
@@ -730,13 +1016,13 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
 
     secWeatherTime: 'Погода і час',
     realWeatherTitle: 'Справжня погода в моїй місцевості',
-    realWeatherSub: 'Використовує приблизне розташування (~10 км). Залиште місто порожнім для автовизначення.',
+    realWeatherSub: 'Поєднує реальну погоду з живою зміною хмар, дощу та веселкою після зливи.',
     cityPlaceholder: 'Місто (необов’язково)',
     applyBtn: 'Застосувати',
     weatherLabel: 'Погода',
     seasonLabel: 'Пора року',
     timeOfDayLabel: 'Час доби',
-    auto: 'Автоматично',
+    auto: 'Живий цикл (Авто)',
     autoCalendar: 'Автоматично (календар)',
     followClock: 'За моїм годинником',
     alwaysDay: 'Завжди день',
@@ -754,18 +1040,18 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
 
     secDesktop: 'Робочий стіл',
     sheepAboveIconsTitle: 'Вівці над іконками столу',
-    sheepAboveIconsSub: 'На овечок можна натискати.',
+    sheepAboveIconsSub: 'Овечок та кицю можна гладити й переносити мишкою.',
     roundButtonsTitle: 'Круглі кнопки на робочому столі',
-    roundButtonsSub: 'Ферма, магазин та інструменти.',
+    roundButtonsSub: 'Ферма, сад, магазин та інструменти.',
     autumnLeavesIconsTitle: 'Осіннє листя на іконках',
-    autumnLeavesIconsSub: 'Листя осідає на значках робочого столу, дахах і Dock.',
+    autumnLeavesIconsSub: 'Листя осідає восени.',
     showNamesHoverTitle: 'Показувати імена при наведенні',
     showMoodBubblesTitle: 'Показувати бульбашки настрою',
     sonomaTip: 'Порада (macOS): Якщо вікна роз’їжджаються при кліку по траві, виберіть Системні параметри → Робочий стіл і Dock → Клацання шпалер для показу робочого столу → Лише в Stage Manager.',
 
     secHangingStars: 'Підвісні зірки',
     starsUnderBarTitle: 'Зірки під рядком меню',
-    starsUnderBarSub: 'З магазину (вкладка Свята).',
+    starsUnderBarSub: 'З магазину (вкладка Гардероб).',
     starsHangLabel: 'Розташування зірок',
     behindWindows: 'За вікнами',
     overWindows: 'Поверх вікон',
@@ -793,34 +1079,35 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
 
     secSound: 'Звук',
     ambientSoundTitle: 'Звуки природи',
-    ambientSoundSub: 'Дощ, вітер і тихе мекання.',
-    toolSoundsTitle: 'Звуки інструментів',
-    toolSoundsSub: 'Шурхіт мітли та снігової лопати.',
+    ambientSoundSub: 'Дощ, вітер, пташки і тихе мекання.',
+    toolSoundsTitle: 'Звуки інструментів та взаємодії',
+    toolSoundsSub: 'Муркотіння киці, дзвіночок, ножиці, мітла та лопата.',
 
     secFarmReset: 'Ферма',
     startNewFarmTitle: 'Почати нову ферму',
-    startNewFarmSub: 'Ваші овечки, імена та паркани оновляться.',
+    startNewFarmSub: 'Ваші овечки, клумби та паркани оновляться.',
     startOverBtn: 'Почати спочатку…',
-    confirmResetText: 'Почати нову ферму з овечками Vitalii та Diana? Поточні будівлі й паркани буде скинуто.',
+    confirmResetText: 'Почати нову ферму? Поточні будівлі, клумби й паркани буде скинуто.',
     cancelBtn: 'Скасувати',
 
     items: ITEMS_UK,
+    flowers: FLOWERS_UK,
     guideSections: [
       {
-        title: '1. Ферма на ваших шпалерах',
-        body: 'Ферма живе тихо позаду всіх відкритих вікон. Клацання по пустій траві проходять прямо до файлів і тек Finder. Натискайте безпосередньо на овечок, хвіртки, будиночки або дві круглі кнопки біля краю екрана.',
+        title: '1. Перенесення мишкою, ласка та годування з руки',
+        body: 'Клікніть на овечку чи висловуху кицю, щоб погладити їх — або затисніть ЛКМ і перетягніть у будь-яке місце (вони кумедно теліпатимуть лапками у повітрі!). Інструментом «Смаколик з руки» можна підманити овечок і нагодувати яблучком.',
       },
       {
-        title: '2. Турбота про отару',
-        body: 'Овечки скубуть високу траву на лузі та п’ють воду з озера чи напувалок. Взимку косіть траву Косою або купуйте сіно для годівниць. Поки MacBook спить або вимкнений, з овечками ніколи не станеться нічого поганого.',
+        title: '2. Кучугури снігу, листя та калюжі',
+        body: 'Сніг, купи осіннього листя та калюжі після дощу перегороджують шлях овечкам! Просто затисніть ЛКМ і водіть курсором по перешкоді, щоб розчистити прохід і знайти монетки, Підсніжники або Осінній шафран.',
       },
       {
-        title: '3. Вовна, торгівля та будівництво',
-        body: 'Коли руно відросте, пострижіть овечку й продайте вовну у вкладці Торгівля. Темна вовна дорожча, а Торгова ятка підвищує ціну на 35%. Уся зібрана за час гри вовна відкриває нові казкові будиночки!',
+        title: '3. Садівництво та Гербарій із 12 квітів',
+        body: 'Садіть насіння на дерев’яних клумбах, поливайте (або чекайте на дощик) і збирайте рідкісні квіти на лузі за особливих умов: під час веселки після дощу, вночі під зорями або як подарунок від киці!',
       },
       {
-        title: '4. Пори року, мітла та лопата',
-        body: 'Восени збираються купи листя, а взимку — кучугури снігу. Візьміть Мітлу або Снігову лопату в колі Інструменти й проведіть по купах, щоб розчистити пасовище (і знайти сховані монетки!).',
+        title: '4. Ветеринарний будиночок і В’язальна скринька',
+        body: 'Збудуйте Ветеринарний будиночок для здоров’я отари, дзвоніть у Пастуший дзвіночок біля воріт і в’яжіть шарфики, берети, віночки й дощовички з власної вовни у вкладці Гардероб!',
       },
     ],
   },
@@ -830,6 +1117,7 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     home: 'Dom',
     tools: 'Narzędzia',
     farm: 'Farma',
+    garden: 'Ogród',
     shop: 'Sklep',
     trade: 'Handel',
     build: 'Budowanie',
@@ -841,18 +1129,20 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     quit: 'Zakończ WoollyDesk',
     macPreviewToggle: 'Podgląd ekranu Mac',
 
-    toolHand: 'Dłoń',
-    toolShears: 'Nożyce',
-    toolScythe: 'Kosa',
-    toolBroom: 'Miotła',
+    toolHand: 'Dłoń (Głaszcz i przenoś)',
+    toolShears: 'Nożyce do wełny',
+    toolScythe: 'Kosa do trawy',
+    toolBroom: 'Miotła (Liście i kałuże)',
     toolShovel: 'Łopata do śniegu',
+    toolTreat: 'Przysmak z dłoni (Jabłko)',
 
     tabFarm: 'Farma',
+    tabGarden: 'Ogród',
     tabTrade: 'Handel',
     tabBuildings: 'Budynki',
     tabDecor: 'Dekoracje',
     tabLandscape: 'Buduj',
-    tabHoliday: 'Święta',
+    tabHoliday: 'Garderoba',
     tabGuide: 'Poradnik',
 
     happy: 'Szczęśliwa',
@@ -878,9 +1168,11 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     pet: 'Pogłaszcz',
     shear: 'Strzyż',
     sweater: 'Sweterek',
+    accessoryLabel: 'Strój',
     treat: 'Przysmak',
     nameBtn: 'Imię',
     saveName: 'Zapisz',
+    catSubtitle: 'Czarna kotka Scottish Fold · Mruczy, goni motyle i znajduje rzadkie kwiaty',
 
     p_playful: 'Rozbrykana',
     p_shy: 'Nieśmiała',
@@ -897,10 +1189,20 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     sw_red: 'Czerwony sweterek',
     sw_green: 'Leśny sweterek',
     sw_cream: 'Kremowy sweterek',
-    sw_blue: 'Niebieski sweterek',
+    sw_blue: 'Błękitny sweterek',
     sw_mustard: 'Musztardowy sweterek',
     sw_pink: 'Różowy sweterek',
     sw_none: 'Bez sweterka',
+    accessories: {
+      scarf_red: 'Dziergany szalik',
+      beret_berry: 'Francuski berecik',
+      bow_ribbon: 'Jedwabna kokardka',
+      flower_crown: 'Wianek z kwiatów',
+      raincoat_yellow: 'Żółty płaszczyk przeciwdeszczowy',
+      winter_earmuffs: 'Puszyste nauszniki zimowe',
+      heart_cape: 'Pelerynka z serduszkiem',
+      bell_collar: 'Złoty dzwoneczek pasterski',
+    },
 
     coins: 'Monety',
     lightWool: 'Jasna wełna',
@@ -909,8 +1211,10 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     nextUnlockGoal: 'Następne odblokowanie',
     allUnlocked: 'Wszystkie budynki wioski odblokowane!',
     haySupply: 'Zapas siana',
-    herbalTreats: 'Ziołowe przysmaki',
+    herbalTreats: 'Jabłkowe przysmaki',
+    flowerSeeds: 'Nasiona kwiatów',
     flockTitle: 'Twoje stado',
+    catSectionTitle: 'Towarzyszka farmy',
     needsAttention: 'Potrzebują opieki',
     memoriesTitle: 'Wspomnienia',
     memoriesEmpty: 'Tutaj zostaną zapisane imiona starych przyjaciół, którzy zamienili się w miękkie chmurki.',
@@ -919,7 +1223,8 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     sellAllWool: 'Sprzedaj całą wełnę',
     tradingPostBonus: 'Bonus Straganu aktywny (+35%)',
     buyHay: 'Wiązka siana (+10)',
-    buyTreat: 'Ziołowy przysmak (+1)',
+    buyTreat: 'Przysmak z dłoni (+2)',
+    buySeedPacket: 'Pakiet nasion kwiatów (+3)',
     adoptSheepTitle: 'Przygarnij młodą owieczkę',
     adoptBtn: 'Kup',
     unlocksAtWool: (n) => `odblokowanie: ${n} wełny`,
@@ -927,18 +1232,39 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     buyAndPlace: 'Kup i postaw',
     owned: 'Odblokowano',
     buyBtn: 'Kup',
+    knitBtn: 'Wydziergaj',
+    knittingChestTitle: 'Skrzynka Dziewiarska i Garderoba',
+    knittingChestSub: 'Dziergaj ubranka z własnej ostrzyżonej wełny lub odblokuj za monety, a potem ubieraj owieczki w ich karcie!',
+
+    gardenBedsTitle: 'Grządki kwiatowe',
+    gardenBedsSub: 'Sadź nasiona, podlewaj je (lub poczekaj na deszcz) i zbieraj kwiaty do Zielnika!',
+    noGardenPlotsHint: 'Postaw Grządkę kwiatową z zakładki Budynki, aby uprawiać kwiaty.',
+    plantSeedBtn: 'Zasadź',
+    waterBtn: 'Podlej',
+    harvestBtn: 'Zbierz kwiat',
+    growingLabel: 'Rośnie',
+    herbariumTitle: 'Kolekcja Kwiatów (Zielnik)',
+    herbariumSub: (found, total) => `Odkryto ${found} z ${total} rzadkich kwiatów. Klikaj błyszczące dzikie kwiaty na łące, aby dodać je do kolekcji!`,
+    discoveredCount: (n) => `Zebrano: ${n}`,
+    undiscoveredHintPrefix: 'Jak znaleźć:',
+    flowerDiscoveredToast: (name) => `🌸 Nowy kwiat w kolekcji: ${name}!`,
+    melissaGiftToast: (cat, flower) => `🐾 ${cat} znalazła dla Ciebie rzadki kwiat: ${flower}!`,
+    bellCalledToast: '🔔 Dzwonek pasterski dzwoni — owieczki biegną do zagrody!',
+    vetHealedToast: '✚ Domek weterynarza uleczył i ogrzał stado!',
+    shootingStarToast: '🌠 Życzenie do spadającej gwiazdy spełnione! (+8 monet)',
 
     woodFence: 'Drewniany płot',
     woodGate: 'Drewniana furtka',
     whiteFence: 'Biały płotek',
     whiteGate: 'Biała furtka',
-    gardenPath: 'Ścieżka ogrodowa',
-    moveItems: 'Przesuń',
+    gardenPath: 'Piaszczysta ścieżka',
+    stonePath: 'Kamienny bruk',
+    moveItems: 'Przesuń budynki',
     removeItems: 'Usuń',
     doneBuilding: 'Gotowe',
     buildHintPlace: 'Kliknij na łące, aby postawić. Naciśnij Esc, aby zakończyć.',
     buildHintFence: 'Kliknij i przeciągnij między dwoma punktami, aby zbudować płot lub furtkę.',
-    buildHintPath: 'Przytrzymaj i przeciągnij po trawie, aby ułożyć piaszczystą ścieżkę.',
+    buildHintPath: 'Przytrzymaj LPM i przeciągnij po trawie, aby ułożyć ścieżkę.',
     buildHintErase: 'Kliknij budynek, płot lub ścieżkę, aby usunąć.',
     refillWater: 'Dolej wody',
     breakIce: 'Skuj lód i nalej wody',
@@ -958,13 +1284,13 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
 
     secWeatherTime: 'Pogoda i czas',
     realWeatherTitle: 'Prawdziwa pogoda w mojej okolicy',
-    realWeatherSub: 'Używa przybliżonej lokalizacji (~10 km). Zostaw miasto puste, aby wykryć automatycznie.',
+    realWeatherSub: 'Łączy lokalną pogodę z żywym cyklem chmur, deszczu i tęczą po ulewie.',
     cityPlaceholder: 'Miasto (opcjonalnie)',
     applyBtn: 'Zastosuj',
     weatherLabel: 'Pogoda',
     seasonLabel: 'Pora roku',
     timeOfDayLabel: 'Pora dnia',
-    auto: 'Automatycznie',
+    auto: 'Żywy cykl (Auto)',
     autoCalendar: 'Automatycznie (kalendarz)',
     followClock: 'Według mojego zegara',
     alwaysDay: 'Zawsze dzień',
@@ -982,18 +1308,18 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
 
     secDesktop: 'Pulpit',
     sheepAboveIconsTitle: 'Owce nad ikonami pulpitu',
-    sheepAboveIconsSub: 'Można klikać owieczki.',
+    sheepAboveIconsSub: 'Owieczki i kotkę można głaskać oraz przenosić myszką.',
     roundButtonsTitle: 'Okrągłe przyciski na pulpicie',
-    roundButtonsSub: 'Farma, sklep i narzędzia.',
+    roundButtonsSub: 'Farma, ogród, sklep i narzędzia.',
     autumnLeavesIconsTitle: 'Jesienne liście na ikonach',
-    autumnLeavesIconsSub: 'Liście opadają na ikony pulpitu, dachy i Dock.',
+    autumnLeavesIconsSub: 'Liście opadają jesienią.',
     showNamesHoverTitle: 'Pokazuj imiona po najechaniu',
     showMoodBubblesTitle: 'Pokazuj dymki nastroju',
     sonomaTip: 'Wskazówka (macOS): Jeśli okna rozsuwają się po kliknięciu trawy, ustaw Ustawienia systemowe → Biurko i Dock → Kliknięcie w tapetę odkrywa biurko → Tylko w Stage Manager.',
 
     secHangingStars: 'Wiszące gwiazdki',
     starsUnderBarTitle: 'Gwiazdki pod paskiem menu',
-    starsUnderBarSub: 'Ze sklepu (zakładka Święta).',
+    starsUnderBarSub: 'Ze sklepu (zakładka Garderoba).',
     starsHangLabel: 'Poziom gwiazdek',
     behindWindows: 'Za oknami',
     overWindows: 'Nad oknami',
@@ -1021,262 +1347,35 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
 
     secSound: 'Dźwięk',
     ambientSoundTitle: 'Dźwięki otoczenia',
-    ambientSoundSub: 'Deszcz, wiatr i ciche beczenie.',
-    toolSoundsTitle: 'Dźwięki narzędzi',
-    toolSoundsSub: 'Zamiatanie i łopata do śniegu.',
+    ambientSoundSub: 'Deszcz, wiatr, ptaszki i ciche beczenie.',
+    toolSoundsTitle: 'Dźwięki narzędzi i interakcji',
+    toolSoundsSub: 'Mruczenie kotki, dzwoneczek, nożyce, miotła i łopata.',
 
     secFarmReset: 'Farma',
     startNewFarmTitle: 'Zacznij nową farmę',
-    startNewFarmSub: 'Twoje owce, imiona i płoty zostaną zastąpione.',
+    startNewFarmSub: 'Twoje owce, grządki i płoty zostaną odświeżone.',
     startOverBtn: 'Zacznij od nowa…',
-    confirmResetText: 'Rozpocząć nową farmę z owieczkami Vitalii i Diana? Obecne budynki i płoty zostaną zresetowane.',
+    confirmResetText: 'Rozpocząć nową farmę? Obecne budynki, grządki i płoty zostaną zresetowane.',
     cancelBtn: 'Anuluj',
 
     items: ITEMS_PL,
+    flowers: FLOWERS_PL,
     guideSections: [
       {
-        title: '1. Życie na Twojej tapecie',
-        body: 'Farma żyje spokojnie pod wszystkimi otwartymi oknami. Kliknięcia w pustą trawę przechodzą prosto do plików i folderów na pulpicie. Kliknij bezpośrednio owieczkę, furtkę, domek lub dwa okrągłe przyciski przy krawędzi ekranu.',
+        title: '1. Przenoszenie myszką, głaskanie i karmienie z dłoni',
+        body: 'Kliknij owieczkę lub czarną kotkę Scottish Fold, aby je pogłaskać — albo przytrzymaj LPM i przeciągnij w dowolne miejsce (uroczo machają łapkami w powietrzu!). Wybierz Przysmak z dłoni, aby nakarmić owce jabłkiem.',
       },
       {
-        title: '2. Opieka nad stadem',
-        body: 'Owce skubią wysoką trawę na łące i piją wodę ze stawu lub poideł. Zimą koś trawę Kosą albo kupuj siano do paśników. Gdy Twój MacBook jest uśpiony lub wyłączony, owieczkom nigdy nie stanie się nic złego.',
+        title: '2. Zaspy śniegu, liście i kałuże',
+        body: 'Śnieg, sterty jesiennych liści i kałuże po deszczu blokują przejście owieczkom! Przytrzymaj LPM i przesuwaj kursorem po przeszkodzie, aby oczyścić drogę i znaleźć monety, Przebiśniegi lub Jesienne krokusy.',
       },
       {
-        title: '3. Wełna, handel i budowanie',
-        body: 'Gdy runo odrośnie, ostrzyż owcę i sprzedaj wełnę w zakładce Handel. Ciemna wełna jest cenniejsza, a Stragan zwiększa ceny o 35%. Każda zebrana wełna przybliża Cię do odblokowania nowych domków!',
+        title: '3. Ogrodnictwo i Zielnik 12 kwiatów',
+        body: 'Sadź nasiona na drewnianych grządkach, podlewaj je (lub poczekaj na deszcz) i zbieraj rzadkie kwiaty pojawiające się na łące: podczas tęczy po deszczu, w gwieździstą noc albo jako prezent od kotki!',
       },
       {
-        title: '4. Pory roku, miotła i łopata',
-        body: 'Jesienią gromadzą się sterty liści, a zimą zaspy śnieżne. Wybierz Miotłę lub Łopatę z koła Narzędzia i przeciągnij po zaspach, aby posprzątać łąkę (możesz nawet znaleźć ukryte monety!).',
-      },
-    ],
-  },
-
-  ru: {
-    appName: 'WoollyDesk',
-    home: 'Дом',
-    tools: 'Инструменты',
-    farm: 'Ферма',
-    shop: 'Магазин',
-    trade: 'Торговля',
-    build: 'Строить',
-    guide: 'Справочник фермера',
-    settings: 'Настройки…',
-    pause: 'Пауза',
-    resume: 'Продолжить',
-    pausedBadge: 'Ферма на паузе (0% CPU)',
-    quit: 'Выйти из WoollyDesk',
-    macPreviewToggle: 'Макет экрана Mac',
-
-    toolHand: 'Рука',
-    toolShears: 'Ножницы',
-    toolScythe: 'Коса',
-    toolBroom: 'Метла',
-    toolShovel: 'Снежная лопата',
-
-    tabFarm: 'Ферма',
-    tabTrade: 'Торговля',
-    tabBuildings: 'Домики',
-    tabDecor: 'Декор',
-    tabLandscape: 'Стройка',
-    tabHoliday: 'Праздники',
-    tabGuide: 'Гайд',
-
-    happy: 'Счастлива',
-    hungry: 'Голодна',
-    thirsty: 'Хочет пить',
-    sleepy: 'Сонная',
-    weak: 'Нужна забота',
-    calmMood: 'Спокойна',
-    ewe: 'овечка',
-    ram: 'барашек',
-    adult: 'Взрослая',
-    lamb: 'Ягнёнок',
-    newborn: 'новорождённый',
-    old: 'Пожилая',
-    mother: 'Мама',
-    partner: 'Пара',
-    food: 'Еда',
-    water: 'Вода',
-    energy: 'Энергия',
-    health: 'Здоровье',
-    wool: 'Шерсть',
-    happiness: 'Счастье',
-    pet: 'Погладить',
-    shear: 'Стричь',
-    sweater: 'Свитер',
-    treat: 'Лакомство',
-    nameBtn: 'Имя',
-    saveName: 'Сохранить',
-
-    p_playful: 'Игривая',
-    p_shy: 'Застенчивая',
-    p_curious: 'Любопытная',
-    p_calm: 'Спокойная',
-    p_social: 'Общительная',
-    p_independent: 'Независимая',
-
-    c_white: 'Белая',
-    c_cream: 'Кремовая',
-    c_grey: 'Серая',
-    c_brown: 'Коричневая',
-    c_black: 'Чёрная',
-    sw_red: 'Красный свитер',
-    sw_green: 'Хвойный свитер',
-    sw_cream: 'Кремовый свитер',
-    sw_blue: 'Синий свитер',
-    sw_mustard: 'Горчичный свитер',
-    sw_pink: 'Розовый свитер',
-    sw_none: 'Без свитера',
-
-    coins: 'Монеты',
-    lightWool: 'Светлая шерсть',
-    darkWool: 'Тёмная шерсть',
-    totalWoolEver: 'Всего собрано шерсти',
-    nextUnlockGoal: 'Следующее открытие',
-    allUnlocked: 'Все постройки деревни открыты!',
-    haySupply: 'Запас сена',
-    herbalTreats: 'Травяные лакомства',
-    flockTitle: 'Ваша отара',
-    needsAttention: 'Нуждаются во внимании',
-    memoriesTitle: 'Воспоминания',
-    memoriesEmpty: 'Здесь будут бережно храниться имена старых друзей, ставших облачками.',
-    sellLightWool: 'Продать светлую шерсть',
-    sellDarkWool: 'Продать тёмную шерсть',
-    sellAllWool: 'Продать всю шерсть',
-    tradingPostBonus: 'Бонус Торговой лавки активен (+35%)',
-    buyHay: 'Охапка сена (+10)',
-    buyTreat: 'Травяное лакомство (+1)',
-    adoptSheepTitle: 'Купить молодую овечку',
-    adoptBtn: 'Купить',
-    unlocksAtWool: (n) => `откроется за ${n} шерсти`,
-    placeOnFarm: 'Поставить',
-    buyAndPlace: 'Купить и поставить',
-    owned: 'Открыто',
-    buyBtn: 'Купить',
-
-    woodFence: 'Деревянный забор',
-    woodGate: 'Деревянная калитка',
-    whiteFence: 'Белый штакетник',
-    whiteGate: 'Белая калитка',
-    gardenPath: 'Садовая дорожка',
-    moveItems: 'Переместить',
-    removeItems: 'Удалить',
-    doneBuilding: 'Готово',
-    buildHintPlace: 'Кликните на лугу, чтобы поставить. Нажмите Esc для выхода.',
-    buildHintFence: 'Зажмите и протяните между двумя точками, чтобы построить забор или калитку.',
-    buildHintPath: 'Зажмите и ведите по траве, чтобы нарисовать песчаную дорожку.',
-    buildHintErase: 'Кликните по постройке, забору или дорожке, чтобы убрать.',
-    refillWater: 'Налить воды',
-    breakIce: 'Разбить лёд и налить',
-    addHay: 'Добавить сена',
-
-    lambBornToast: (name) => `Родился ягнёнок: ${name}!`,
-    twinsBornToast: (a, b) => `Родились двойняшки: ${a} и ${b}!`,
-    pairFormedToast: (a, b) => `${a} и ${b} теперь пара ♥`,
-    memoryToast: (name) => `${name} превратилась в мягкое облачко…`,
-    notEnoughCoins: 'Не хватает монет — постригите овечек и продайте шерсть!',
-    storageFull: 'Хранилище шерсти заполнено! Продайте шерсть или постройте Хранилище.',
-
-    settingsTitle: 'Настройки',
-    secLanguage: 'Язык',
-    langLabel: 'Язык приложения',
-    langSystem: 'Системный (Автоматически)',
-
-    secWeatherTime: 'Погода и время',
-    realWeatherTitle: 'Реальная погода для моего региона',
-    realWeatherSub: 'Использует приблизительную локацию (~10 км). Оставьте город пустым для автоопределения.',
-    cityPlaceholder: 'Город (необязательно)',
-    applyBtn: 'Применить',
-    weatherLabel: 'Погода',
-    seasonLabel: 'Время года',
-    timeOfDayLabel: 'Время суток',
-    auto: 'Автоматически',
-    autoCalendar: 'Автоматически (календарь)',
-    followClock: 'По моим часам',
-    alwaysDay: 'Всегда день',
-    dusk: 'Сумерки',
-    alwaysNight: 'Всегда ночь',
-    w_sunny: 'Солнечно',
-    w_cloudy: 'Облачно',
-    w_rain: 'Дождь',
-    w_storm: 'Гроза',
-    w_snow: 'Снег',
-    s_spring: 'Весна',
-    s_summer: 'Лето',
-    s_autumn: 'Осень',
-    s_winter: 'Зима',
-
-    secDesktop: 'Рабочий стол',
-    sheepAboveIconsTitle: 'Овечки поверх иконок рабочего стола',
-    sheepAboveIconsSub: 'На овечек можно нажимать.',
-    roundButtonsTitle: 'Круглые кнопки на рабочем столе',
-    roundButtonsSub: 'Ферма, магазин и инструменты.',
-    autumnLeavesIconsTitle: 'Осенние листья на иконках',
-    autumnLeavesIconsSub: 'Листья ложатся на значки рабочего стола, крыши и Dock.',
-    showNamesHoverTitle: 'Показывать имена при наведении',
-    showMoodBubblesTitle: 'Показывать облачка настроения',
-    sonomaTip: 'Совет (macOS): Если окна разъезжаются при клике по траве, выберите Системные настройки → Рабочий стол и Dock → Нажатие на обои для показа рабочего стола → Только в Stage Manager.',
-
-    secHangingStars: 'Подвесные звёзды',
-    starsUnderBarTitle: 'Звёзды под строкой меню',
-    starsUnderBarSub: 'Из магазина (вкладка Праздники).',
-    starsHangLabel: 'Расположение звёзд',
-    behindWindows: 'Позади окон',
-    overWindows: 'Поверх окон',
-    starStyleLabel: 'Стиль звёзд',
-    starClassic: 'Классические',
-    starUkrainian: 'Украинские',
-    starColorLabel: 'Цвет звёзд',
-    mixed: 'Смешанные',
-
-    secFolders: 'Папки рабочего стола',
-    farmFoldersTitle: 'Фермерские цвета папок',
-    farmFoldersSub: 'Папки со своей иконкой не меняются. Выключите, чтобы вернуть обычные значки.',
-    withSeason: 'По времени года',
-
-    secFarmLife: 'Жизнь фермы',
-    lifePaceLabel: 'Темп жизни',
-    lifePaceSub: 'Возраст, шерсть и беременность идут по дням фермы. Потребности и трава — в реальном времени.',
-    paceRelaxed: 'Спокойный (1 овечий год = 48 ч)',
-    paceNormal: 'Обычный (1 овечий год = 12 ч)',
-    paceQuick: 'Быстрый (1 овечий год = 4 ч)',
-    lambsBornTitle: 'Рождение ягнят',
-    popLimitTitle: 'Лимит отары',
-    canPassAwayTitle: 'Животные могут уходить от старости',
-    canPassAwaySub: 'От старости или долгого отсутствия ухода. Когда выключено, старые овечки просто больше отдыхают. Спящий Mac никогда не вредит ферме.',
-
-    secSound: 'Звук',
-    ambientSoundTitle: 'Фоновые звуки природы',
-    ambientSoundSub: 'Дождь, ветер и тихое блеяние.',
-    toolSoundsTitle: 'Звуки инструментов',
-    toolSoundsSub: 'Шуршание метлы и снежной лопаты.',
-
-    secFarmReset: 'Ферма',
-    startNewFarmTitle: 'Начать новую ферму',
-    startNewFarmSub: 'Ваши овечки, имена и заборы будут созданы заново.',
-    startOverBtn: 'Начать заново…',
-    confirmResetText: 'Начать новую ферму с овечками Vitalii и Diana? Текущие постройки и заборы будут сброшены.',
-    cancelBtn: 'Отмена',
-
-    items: ITEMS_RU,
-    guideSections: [
-      {
-        title: '1. Ферма прямо на ваших обоях',
-        body: 'Ферма живёт позади всех открытых окон. Клики по пустой траве проходят насквозь к вашим файлам и папкам. Нажимайте прямо на овечек, калитки, домики или две круглые кнопки у края экрана.',
-      },
-      {
-        title: '2. Забота об отаре',
-        body: 'Овечки щиплют высокую траву на лугу и пьют воду из пруда или поилок. Зимой косите траву Косой или покупайте сено для кормушек. Пока ноутбук закрыт или спит, с овечками никогда ничего плохого не случится.',
-      },
-      {
-        title: '3. Шерсть, торговля и строительство',
-        body: 'Когда шерсть отрастёт, постригите овечку и продайте шерсть во вкладке Торговля. Тёмная шерсть стоит дороже, а Торговая лавка повышает цену на 35%. Вся собранная шерсть открывает новые сказочные домики!',
-      },
-      {
-        title: '4. Времена года, метла и лопата',
-        body: 'Осенью скапливаются кучи листьев, а зимой — сугробы снега. Выберите Метлу или Снежную лопату в кружке Инструменты и проведите по кучам, чтобы расчистить луг (и найти спрятанные монетки!).',
+        title: '4. Domek weterynarza i Skrzynka Dziewiarska',
+        body: 'Zbuduj Domek weterynarza dla zdrowia stada, dzwoń w Dzwonek pasterski przy furtce i dziergaj szaliki, berety, wianki oraz płaszczyki z własnej wełny w zakładce Garderoba!',
       },
     ],
   },

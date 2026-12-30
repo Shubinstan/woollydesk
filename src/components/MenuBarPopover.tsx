@@ -234,6 +234,19 @@ export const MenuBarPopover: React.FC<MenuBarPopoverProps> = ({
             type="button"
             className="wd-pop-item"
             onClick={() => {
+              onOpenShopTab('garden');
+              setOpen(false);
+            }}
+          >
+            <span>🌸 {t.garden}</span>
+            <span style={{ fontSize: 11.5, color: 'var(--ink-soft)' }}>
+              🌱 {state.flowerSeeds ?? 0}
+            </span>
+          </button>
+          <button
+            type="button"
+            className="wd-pop-item"
+            onClick={() => {
               onOpenShopTab('buildings');
               setOpen(false);
             }}

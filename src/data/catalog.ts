@@ -1,4 +1,10 @@
-import { PlacedCategory, SheepColor, SweaterColor } from '../types/farm';
+import {
+  CollectibleFlowerId,
+  PlacedCategory,
+  SheepAccessory,
+  SheepColor,
+  SweaterColor,
+} from '../types/farm';
 
 export interface ShopCatalogItem {
   id: string;
@@ -15,6 +21,7 @@ export interface ShopCatalogItem {
   hayCapacityBonus?: number;
   woolStorageBonus?: number;
   tradeBonusMultiplier?: number;
+  vetHealingRadius?: number;
 }
 
 export const SHOP_ITEMS: ShopCatalogItem[] = [
@@ -34,6 +41,32 @@ export const SHOP_ITEMS: ShopCatalogItem[] = [
     widthRatio: 0.048,
     priceCoins: 22,
     unlockWool: 0,
+  },
+  {
+    id: 'farmBell',
+    category: 'utility',
+    spriteKey: 'custom:farmBell',
+    widthRatio: 0.032,
+    priceCoins: 20,
+    unlockWool: 0,
+  },
+  {
+    id: 'gardenPlot',
+    category: 'utility',
+    spriteKey: 'custom:gardenPlot',
+    widthRatio: 0.072,
+    priceCoins: 26,
+    unlockWool: 0,
+  },
+  {
+    id: 'vetClinic',
+    category: 'building',
+    spriteKey: 'custom:vetClinic',
+    widthRatio: 0.082,
+    priceCoins: 65,
+    unlockWool: 5,
+    glowsAtNight: true,
+    vetHealingRadius: 0.25,
   },
   {
     id: 'tradingPost',
@@ -67,7 +100,7 @@ export const SHOP_ITEMS: ShopCatalogItem[] = [
     woolStorageBonus: 40,
   },
 
-  // Village Cottages (exact 1:1 WoollyDesk unlock thresholds & prices)
+  // Village Cottages
   {
     id: 'gardenShed',
     category: 'building',
@@ -286,14 +319,213 @@ export const SHOP_ITEMS: ShopCatalogItem[] = [
 export const SWEATER_CATALOG: Array<{
   color: SweaterColor;
   priceCoins: number;
+  lightWoolCost: number;
+  darkWoolCost: number;
   hex: string;
 }> = [
-  { color: 'red', priceCoins: 28, hex: '#BC473B' },
-  { color: 'green', priceCoins: 28, hex: '#4F7754' },
-  { color: 'cream', priceCoins: 26, hex: '#EAE0C8' },
-  { color: 'blue', priceCoins: 28, hex: '#6388A8' },
-  { color: 'mustard', priceCoins: 28, hex: '#D8A648' },
-  { color: 'pink', priceCoins: 30, hex: '#DF95A3' },
+  { color: 'red', priceCoins: 28, lightWoolCost: 3, darkWoolCost: 0, hex: '#BC473B' },
+  { color: 'green', priceCoins: 28, lightWoolCost: 3, darkWoolCost: 0, hex: '#4F7754' },
+  { color: 'cream', priceCoins: 26, lightWoolCost: 3, darkWoolCost: 0, hex: '#EAE0C8' },
+  { color: 'blue', priceCoins: 28, lightWoolCost: 2, darkWoolCost: 1, hex: '#6388A8' },
+  { color: 'mustard', priceCoins: 28, lightWoolCost: 2, darkWoolCost: 1, hex: '#D8A648' },
+  { color: 'pink', priceCoins: 30, lightWoolCost: 3, darkWoolCost: 1, hex: '#DF95A3' },
+];
+
+export interface AccessoryCatalogItem {
+  id: SheepAccessory;
+  priceCoins: number;
+  lightWoolCost: number;
+  darkWoolCost: number;
+  primaryHex: string;
+  accentHex: string;
+}
+
+export const ACCESSORY_CATALOG: AccessoryCatalogItem[] = [
+  {
+    id: 'scarf_red',
+    priceCoins: 22,
+    lightWoolCost: 2,
+    darkWoolCost: 0,
+    primaryHex: '#C84F42',
+    accentHex: '#F6E8C8',
+  },
+  {
+    id: 'beret_berry',
+    priceCoins: 26,
+    lightWoolCost: 2,
+    darkWoolCost: 1,
+    primaryHex: '#A64662',
+    accentHex: '#F8DCE4',
+  },
+  {
+    id: 'bow_ribbon',
+    priceCoins: 18,
+    lightWoolCost: 1,
+    darkWoolCost: 0,
+    primaryHex: '#E8839B',
+    accentHex: '#FFF5F7',
+  },
+  {
+    id: 'flower_crown',
+    priceCoins: 24,
+    lightWoolCost: 2,
+    darkWoolCost: 0,
+    primaryHex: '#7FA868',
+    accentHex: '#F6CF6A',
+  },
+  {
+    id: 'raincoat_yellow',
+    priceCoins: 32,
+    lightWoolCost: 2,
+    darkWoolCost: 1,
+    primaryHex: '#F2C54E',
+    accentHex: '#D98E2B',
+  },
+  {
+    id: 'winter_earmuffs',
+    priceCoins: 28,
+    lightWoolCost: 2,
+    darkWoolCost: 1,
+    primaryHex: '#7AA6C9',
+    accentHex: '#FBF8F1',
+  },
+  {
+    id: 'heart_cape',
+    priceCoins: 36,
+    lightWoolCost: 2,
+    darkWoolCost: 2,
+    primaryHex: '#8E6DA8',
+    accentHex: '#EA707E',
+  },
+  {
+    id: 'bell_collar',
+    priceCoins: 25,
+    lightWoolCost: 1,
+    darkWoolCost: 1,
+    primaryHex: '#9C5144',
+    accentHex: '#F6CF6A',
+  },
+];
+
+export interface CollectibleFlowerDef {
+  id: CollectibleFlowerId;
+  rarity: 'common' | 'uncommon' | 'rare' | 'legendary';
+  petalHex: string;
+  centerHex: string;
+  stemHex: string;
+  canGrowInGarden: boolean;
+  rewardCoins: number;
+}
+
+export const COLLECTIBLE_FLOWERS: CollectibleFlowerDef[] = [
+  {
+    id: 'meadow_daisy',
+    rarity: 'common',
+    petalHex: '#FFFDF7',
+    centerHex: '#F2C14E',
+    stemHex: '#699457',
+    canGrowInGarden: true,
+    rewardCoins: 4,
+  },
+  {
+    id: 'golden_buttercup',
+    rarity: 'common',
+    petalHex: '#F6CF57',
+    centerHex: '#D98C2B',
+    stemHex: '#689154',
+    canGrowInGarden: true,
+    rewardCoins: 5,
+  },
+  {
+    id: 'crimson_poppy',
+    rarity: 'common',
+    petalHex: '#DF5246',
+    centerHex: '#3A2F2A',
+    stemHex: '#5F8750',
+    canGrowInGarden: true,
+    rewardCoins: 6,
+  },
+  {
+    id: 'royal_lavender',
+    rarity: 'uncommon',
+    petalHex: '#9D84C7',
+    centerHex: '#CAB7EA',
+    stemHex: '#66885E',
+    canGrowInGarden: true,
+    rewardCoins: 8,
+  },
+  {
+    id: 'sweet_clover',
+    rarity: 'uncommon',
+    petalHex: '#EA96B0',
+    centerHex: '#FCE1E9',
+    stemHex: '#6A9958',
+    canGrowInGarden: true,
+    rewardCoins: 8,
+  },
+  {
+    id: 'dewdrop_bluebell',
+    rarity: 'uncommon',
+    petalHex: '#6CA2D8',
+    centerHex: '#DDF0FF',
+    stemHex: '#58825A',
+    canGrowInGarden: true,
+    rewardCoins: 10,
+  },
+  {
+    id: 'autumn_crocus',
+    rarity: 'rare',
+    petalHex: '#B67CD4',
+    centerHex: '#F4A63B',
+    stemHex: '#6E8A58',
+    canGrowInGarden: false,
+    rewardCoins: 14,
+  },
+  {
+    id: 'frost_snowdrop',
+    rarity: 'rare',
+    petalHex: '#EBF6FF',
+    centerHex: '#9BC78E',
+    stemHex: '#61876A',
+    canGrowInGarden: false,
+    rewardCoins: 14,
+  },
+  {
+    id: 'moonlight_lily',
+    rarity: 'rare',
+    petalHex: '#DCE9FF',
+    centerHex: '#FFF6B3',
+    stemHex: '#4F7768',
+    canGrowInGarden: false,
+    rewardCoins: 16,
+  },
+  {
+    id: 'rainbow_iris',
+    rarity: 'rare',
+    petalHex: '#7E7CE0',
+    centerHex: '#F6CF6A',
+    stemHex: '#5E8D63',
+    canGrowInGarden: false,
+    rewardCoins: 18,
+  },
+  {
+    id: 'melissa_blossom',
+    rarity: 'legendary',
+    petalHex: '#F2A7C3',
+    centerHex: '#E6E265',
+    stemHex: '#5E8C61',
+    canGrowInGarden: false,
+    rewardCoins: 22,
+  },
+  {
+    id: 'starlight_edelweiss',
+    rarity: 'legendary',
+    petalHex: '#FFFBE6',
+    centerHex: '#F6CF6A',
+    stemHex: '#7A9A7E',
+    canGrowInGarden: false,
+    rewardCoins: 25,
+  },
 ];
 
 export const SHEEP_SHOP_PRICES: Record<SheepColor, { coins: number; isDark: boolean }> = {

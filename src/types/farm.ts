@@ -1,5 +1,5 @@
 export type LanguageCode = 'system' | 'uk' | 'pl' | 'en' | 'ru';
-export type ResolvedLanguage = 'uk' | 'pl' | 'en' | 'ru';
+export type ResolvedLanguage = 'uk' | 'pl' | 'en';
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 export type SeasonSetting = 'auto' | Season;
@@ -22,6 +22,16 @@ export type SheepPersonality =
 
 export type SweaterColor = 'red' | 'green' | 'cream' | 'blue' | 'mustard' | 'pink';
 
+export type SheepAccessory =
+  | 'scarf_red'
+  | 'beret_berry'
+  | 'bow_ribbon'
+  | 'flower_crown'
+  | 'raincoat_yellow'
+  | 'winter_earmuffs'
+  | 'heart_cape'
+  | 'bell_collar';
+
 export type SheepActivity =
   | 'idle'
   | 'walk'
@@ -32,7 +42,7 @@ export type SheepActivity =
   | 'tag'
   | 'shelter';
 
-export type DesktopTool = 'hand' | 'shears' | 'scythe' | 'broom' | 'shovel';
+export type DesktopTool = 'hand' | 'shears' | 'scythe' | 'broom' | 'shovel' | 'treat';
 
 export interface SheepEntity {
   id: string;
@@ -67,6 +77,7 @@ export interface SheepEntity {
   neglectSeconds: number;
 
   sweater: SweaterColor | null;
+  accessory?: SheepAccessory | null;
 
   // Animation state
   activity: SheepActivity;
@@ -78,6 +89,57 @@ export interface SheepEntity {
   moodBubbleTimer: number;
   pairTimeAccum: Record<string, number>;
   tagPartnerId?: string | null;
+}
+
+export type CatPose = 'loaf' | 'blep' | 'sprawl' | 'walk' | 'sleep' | 'play';
+
+export interface CatEntity {
+  id: string;
+  name: string;
+  x: number;
+  y: number;
+  tx: number;
+  ty: number;
+  dir: 1 | -1;
+  pose: CatPose;
+  stateTimer: number;
+  animTimer: number;
+  animFrame: number;
+  hopTimer: number;
+  purrTimer: number;
+  moodBubble?: string | null;
+  moodBubbleTimer: number;
+  flowerGiftCooldown: number;
+}
+
+export type CollectibleFlowerId =
+  | 'meadow_daisy'
+  | 'golden_buttercup'
+  | 'crimson_poppy'
+  | 'dewdrop_bluebell'
+  | 'rainbow_iris'
+  | 'moonlight_lily'
+  | 'frost_snowdrop'
+  | 'autumn_crocus'
+  | 'sweet_clover'
+  | 'royal_lavender'
+  | 'melissa_blossom'
+  | 'starlight_edelweiss';
+
+export interface WildFlowerSpawn {
+  id: string;
+  flowerId: CollectibleFlowerId;
+  x: number;
+  y: number;
+  spawnedAt: number;
+  ttl: number;
+}
+
+export interface GardenSlot {
+  flowerId: CollectibleFlowerId | null;
+  /** 0..1 growth progress; >= 1 means ready to harvest */
+  growth: number;
+  watered: boolean;
 }
 
 export interface SheepMemory {
@@ -115,9 +177,12 @@ export interface PlacedObject {
   wreath?: number | null;
   /** Timestamp for micro-animation trigger when clicked */
   animUntil?: number;
+  /** Garden slots when itemId === 'gardenPlot' */
+  gardenSlots?: GardenSlot[];
 }
 
 export type FenceStyle = 'wood' | 'white';
+export type PathStyle = 'sand' | 'stone';
 
 export interface FenceSegment {
   id: string;
@@ -133,7 +198,8 @@ export interface FenceSegment {
 export interface PathPoint {
   x: number;
   y: number;
-  r: number; // radius in normalized width units
+  r: number;
+  style?: PathStyle;
 }
 
 export interface GrassTuft {
@@ -146,23 +212,12 @@ export interface GrassTuft {
 
 export interface MessPile {
   id: string;
-  kind: 'leaves' | 'snow';
+  kind: 'leaves' | 'snow' | 'puddle';
   x: number;
   y: number;
   amount: number; // 0..1
   variant: 1 | 2 | 3;
   hasHiddenCoin: boolean;
-}
-
-export interface IconLeaf {
-  id: string;
-  x: number;
-  y: number;
-  variant: 0 | 1 | 2;
-  rotation: number;
-  vx: number;
-  vy: number;
-  blown: boolean;
 }
 
 export interface ToastNotice {
@@ -198,36 +253,42 @@ export interface FarmSettings {
   hangingStarsEnabled: boolean;
   starsHangLayer: StarHangLayer;
   starStyle: StarStyle;
-  starColorIndex: number | 'mixed'; // 0..9 or 'mixed'
+  starColorIndex: number | 'mixed';
 
   // Desktop folders
   farmFoldersEnabled: boolean;
   folderColorMode: FolderColorMode;
-  folderSingleColorIndex: number; // 0..10
+  folderSingleColorIndex: number;
 
   // Farm life
   lifePace: LifePace;
   lambsEnabled: boolean;
-  populationLimit: number; // 3..60
+  populationLimit: number;
   animalsCanPassAway: boolean;
 
   // Sound
   ambientSoundEnabled: boolean;
   toolSoundsEnabled: boolean;
-  soundVolume: number; // 0..1
+  soundVolume: number;
 
   // Edge round buttons dock coordinates
   buttonsEdge: 'left' | 'right';
-  buttonsYRatio: number; // 0.1..0.9
+  buttonsYRatio: number;
 }
 
 export interface LiveWeatherData {
   weather: WeatherKind;
   temperatureC: number;
   locationLabel: string;
-  sunriseHour: number; // e.g. 7.25
-  sunsetHour: number;  // e.g. 16.5
+  sunriseHour: number;
+  sunsetHour: number;
   fetchedAt: number;
+}
+
+export interface DynamicWeatherState {
+  current: WeatherKind;
+  nextChangeInSec: number;
+  rainbowTimerSec: number;
 }
 
 export interface FarmState {
@@ -242,12 +303,22 @@ export interface FarmState {
   totalWoolCollected: number;
   hayStored: number;
   herbalTreats: number;
+  flowerSeeds: number;
   unlockedSweaters: SweaterColor[];
+  unlockedAccessories?: SheepAccessory[];
   unlockedStars: boolean;
   unlockedUkStars: boolean;
 
+  // Herbarium flower collection: counts of each discovered flower
+  herbarium?: Partial<Record<CollectibleFlowerId, number>>;
+  wildFlowers?: WildFlowerSpawn[];
+
+  // Dynamic living weather cycle
+  weatherCycle?: DynamicWeatherState;
+
   // Entities
   sheep: SheepEntity[];
+  cat?: CatEntity;
   memories: SheepMemory[];
   objects: PlacedObject[];
   fences: FenceSegment[];
@@ -269,6 +340,7 @@ export interface FarmState {
 
 export type ShopTabId =
   | 'farm'
+  | 'garden'
   | 'trade'
   | 'buildings'
   | 'decor'
@@ -281,14 +353,14 @@ export type BuildModeAction =
   | { kind: 'place'; itemId: string; category: PlacedCategory }
   | { kind: 'move'; objectId?: string }
   | { kind: 'fence'; style: FenceStyle; isGate: boolean }
-  | { kind: 'path' }
+  | { kind: 'path'; style: PathStyle }
   | { kind: 'erase' };
 
 export interface InteractiveHitbox {
   id: string;
   kind: 'sheep' | 'object' | 'gate' | 'ui' | 'star';
-  x: number; // pixels
-  y: number; // pixels
-  w: number; // pixels
-  h: number; // pixels
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }

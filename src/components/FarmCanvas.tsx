@@ -3,15 +3,23 @@ import { farmSound } from '../audio/soundEngine';
 import { nativeBridge } from '../bridge/nativeBridge';
 import { SHOP_ITEMS } from '../data/catalog';
 import {
+  drawAfterRainRainbow,
+  drawCollectibleFlower,
   drawContinuousGardenPaths,
+  drawFarmBell,
   drawFenceSegment,
+  drawGardenPlot,
   drawGrassTuft,
   drawHayFeeder,
+  drawMelissaCat,
+  drawRainPuddle,
+  drawSheepAccessory,
   drawStorybookPond,
+  drawStylizedMeadowBackdrop,
   drawToolCursor,
+  drawVetClinic,
   drawWaterTrough,
   getDecorSprite,
-  getGroundSprite,
   getHouseSprite,
   getSheepSprite,
   getSprite,
@@ -22,10 +30,13 @@ import {
   getActiveSeason,
   getActiveWeather,
   getNightFactor,
+  isInsidePond,
+  spawnWildFlower,
   uid,
 } from '../simulation/farmEngine';
 import {
   BuildModeAction,
+  CollectibleFlowerId,
   DesktopTool,
   FarmState,
   PlacedObject,
@@ -33,10 +44,11 @@ import {
   SheepEntity,
   SpiritCloud,
   WeatherKind,
+  WildFlowerSpawn,
 } from '../types/farm';
 
 interface Particle {
-  kind: 'leaf' | 'snow' | 'coin' | 'heart' | 'wool' | 'smoke' | 'petal';
+  kind: 'leaf' | 'snow' | 'drop' | 'coin' | 'heart' | 'wool' | 'smoke' | 'petal' | 'ring';
   x: number;
   y: number;
   vx: number;
@@ -47,6 +59,7 @@ interface Particle {
   maxLife: number;
   variant: number;
   text?: string;
+  color?: string;
 }
 
 interface RainDrop {
@@ -82,24 +95,28 @@ export interface FarmCanvasProps {
   selectedSheepId: string | null;
   onSelectSheep: (sheepId: string | null, screenPos?: { x: number; y: number }) => void;
   onPetSheep: (sheepId: string) => void;
+  onPetCat: () => void;
+  onHandFeedSheep: (sheepId: string) => void;
+  onCollectWildFlower: (flowerId: CollectibleFlowerId) => void;
   onShearSheep: (sheepId: string, screenX: number, screenY: number) => void;
   onClickObject: (obj: PlacedObject, screenX: number, screenY: number) => void;
+  onShootingStarWish: () => void;
   onStateMutated: () => void;
   onHoverInteractiveChange: (interactive: boolean) => void;
   onPushToast: (msg: string) => void;
 }
 
 const RAIN_LAYERS = [
-  { n: 150, len: [7, 11], w: 0.75, a: 0.4, v: [620, 760] },
-  { n: 100, len: [11, 16], w: 0.95, a: 0.58, v: [820, 980] },
-  { n: 42, len: [16, 24], w: 1.15, a: 0.74, v: [1050, 1250] },
+  { n: 140, len: [7, 11], w: 0.75, a: 0.4, v: [620, 760] },
+  { n: 95, len: [11, 16], w: 0.95, a: 0.58, v: [820, 980] },
+  { n: 40, len: [16, 24], w: 1.15, a: 0.74, v: [1050, 1250] },
 ];
 const RAIN_SLANT = 0.16;
 
 const SNOW_LAYERS = [
-  { n: 120, r: [1.3, 1.9], a: 0.72, v: [22, 34] },
-  { n: 80, r: [2.1, 2.9], a: 0.88, v: [36, 52] },
-  { n: 36, r: [3.1, 4.2], a: 1.0, v: [55, 75] },
+  { n: 115, r: [1.3, 1.9], a: 0.75, v: [22, 34] },
+  { n: 75, r: [2.1, 2.9], a: 0.88, v: [36, 52] },
+  { n: 34, r: [3.1, 4.2], a: 1.0, v: [55, 75] },
 ];
 
 export const FarmCanvas: React.FC<FarmCanvasProps> = ({
@@ -112,21 +129,45 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
   selectedSheepId,
   onSelectSheep,
   onPetSheep,
+  onPetCat,
+  onHandFeedSheep,
+  onCollectWildFlower,
   onShearSheep,
   onClickObject,
+  onShootingStarWish,
   onStateMutated,
   onHoverInteractiveChange,
   onPushToast,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particlesRef = useRef<Particle[]>([]);
+  const pondRipplesRef = useRef<Array<{ x: number; y: number; age: number }>>([]);
   const rainRef = useRef<RainDrop[]>([]);
   const splashesRef = useRef<RainSplash[]>([]);
   const snowRef = useRef<SnowFlake[]>([]);
-  const firefliesRef = useRef<Array<{ x: number; y: number; ph: number; sp: number }>>(
+  const shootingStarRef = useRef<{
+    active: boolean;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    life: number;
+    cooldown: number;
+  }>({ active: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, cooldown: 35 });
+
+  const butterfliesRef = useRef(
+    Array.from({ length: 5 }, (_, idx) => ({
+      x: 0.24 + idx * 0.11,
+      y: 0.42 + (idx % 3) * 0.14,
+      ph: idx * 1.4,
+      color: ['#F6CF6A', '#F49FB6', '#9BCBF2', '#FFFDF5', '#C6A9EB'][idx % 5],
+    }))
+  );
+
+  const firefliesRef = useRef(
     Array.from({ length: 24 }, () => ({
-      x: 0.06 + Math.random() * 0.88,
-      y: 0.24 + Math.random() * 0.7,
+      x: 0.08 + Math.random() * 0.84,
+      y: 0.24 + Math.random() * 0.68,
       ph: Math.random() * Math.PI * 2,
       sp: 1.1 + Math.random() * 1.4,
     }))
@@ -136,24 +177,41 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     x: number;
     y: number;
     down: boolean;
+    downStartX: number;
+    downStartY: number;
     toolAngle: number;
     hoveredSheepId: string | null;
+    hoveredCat: boolean;
+    hoveredFlowerId: string | null;
     hoveredObjId: string | null;
     hoveredGateId: string | null;
     fenceStart: { x: number; y: number } | null;
     draggingObjId: string | null;
     lastPathPt: { x: number; y: number } | null;
+    carriedAnimal: {
+      kind: 'sheep' | 'cat';
+      id: string;
+      active: boolean;
+      tilt: number;
+    } | null;
+    autoSweepKind: 'leaves' | 'snow' | 'puddle' | null;
   }>({
     x: -999,
     y: -999,
     down: false,
+    downStartX: 0,
+    downStartY: 0,
     toolAngle: 0,
     hoveredSheepId: null,
+    hoveredCat: false,
+    hoveredFlowerId: null,
     hoveredObjId: null,
     hoveredGateId: null,
     fenceStart: null,
     draggingObjId: null,
     lastPathPt: null,
+    carriedAnimal: null,
+    autoSweepKind: null,
   });
 
   const livePropsRef = useRef({
@@ -163,8 +221,12 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     selectedSheepId,
     onSelectSheep,
     onPetSheep,
+    onPetCat,
+    onHandFeedSheep,
+    onCollectWildFlower,
     onShearSheep,
     onClickObject,
+    onShootingStarWish,
     onStateMutated,
     onHoverInteractiveChange,
     onPushToast,
@@ -176,12 +238,17 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     selectedSheepId,
     onSelectSheep,
     onPetSheep,
+    onPetCat,
+    onHandFeedSheep,
+    onCollectWildFlower,
     onShearSheep,
     onClickObject,
+    onShootingStarWish,
     onStateMutated,
     onHoverInteractiveChange,
     onPushToast,
   };
+
   const wakeInteractionRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -192,9 +259,8 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     wakeInteractionRef.current?.();
   }, [activeTool, buildAction, selectedSheepId, occluded]);
 
-  // Spawn helper for floating particles (capped at 110 to prevent memory growth)
   const spawnParticle = (p: Omit<Particle, 'maxLife'>) => {
-    if (particlesRef.current.length >= 110) {
+    if (particlesRef.current.length >= 120) {
       particlesRef.current.shift();
     }
     particlesRef.current.push({ ...p, maxLife: p.life });
@@ -220,13 +286,12 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       lastWallpaperKey = '';
     };
 
-    // Diagonal hatched shadow pattern cache
     const hatchCanvas = document.createElement('canvas');
     hatchCanvas.width = 8;
     hatchCanvas.height = 8;
     const hctx = hatchCanvas.getContext('2d');
     if (hctx) {
-      hctx.strokeStyle = 'rgba(78, 82, 58, 0.42)';
+      hctx.strokeStyle = 'rgba(78, 82, 58, 0.40)';
       hctx.lineWidth = 1.8;
       hctx.beginPath();
       hctx.moveTo(-2, 10);
@@ -238,30 +303,61 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     const hitTestEntities = (px: number, py: number, W: number, H: number) => {
       const st = stateRef.current;
       let hitSheep: SheepEntity | null = null;
+      let hitCat = false;
+      let hitWildFlower: WildFlowerSpawn | null = null;
       let hitObj: PlacedObject | null = null;
       let hitGateId: string | null = null;
 
-      // Check sheep (front-to-back = highest Y first)
-      const sortedSheep = [...st.sheep].sort((a, b) => b.y - a.y);
-      for (const sh of sortedSheep) {
-        const depth = 1 - (1 - sh.y) * 0.25;
-        const sw = 0.072 * W * depth * (sh.ageYears < 1 ? 0.68 : 1);
-        const shH = sw * 0.76;
-        const sx = sh.x * W;
-        const sy = sh.y * H;
-        if (
-          px >= sx - sw * 0.5 &&
-          px <= sx + sw * 0.5 &&
-          py >= sy - shH * 0.92 &&
-          py <= sy + shH * 0.14
-        ) {
-          hitSheep = sh;
-          break;
+      // 1. Check Wild Collectible Flowers first (small sparkling blooms!)
+      if (st.wildFlowers) {
+        for (const wf of st.wildFlowers) {
+          const fx = wf.x * W;
+          const fy = wf.y * H - 14;
+          if (Math.hypot(px - fx, py - fy) <= 22) {
+            hitWildFlower = wf;
+            break;
+          }
         }
       }
 
-      if (!hitSheep) {
-        // Check gates
+      // 2. Check Melissa Cat
+      if (!hitWildFlower && st.cat) {
+        const cx = st.cat.x * W;
+        const cy = st.cat.y * H;
+        const unitScale = Math.max(0.65, W / 1440);
+        if (
+          px >= cx - 28 * unitScale &&
+          px <= cx + 28 * unitScale &&
+          py >= cy - 38 * unitScale &&
+          py <= cy + 10 * unitScale
+        ) {
+          hitCat = true;
+        }
+      }
+
+      // 3. Check Sheep (front-to-back)
+      if (!hitWildFlower && !hitCat) {
+        const sortedSheep = [...st.sheep].sort((a, b) => b.y - a.y);
+        for (const sh of sortedSheep) {
+          const depth = 1 - (1 - sh.y) * 0.25;
+          const sw = 0.072 * W * depth * (sh.ageYears < 1 ? 0.68 : 1);
+          const shH = sw * 0.78;
+          const sx = sh.x * W;
+          const sy = sh.y * H;
+          if (
+            px >= sx - sw * 0.52 &&
+            px <= sx + sw * 0.52 &&
+            py >= sy - shH * 0.94 &&
+            py <= sy + shH * 0.16
+          ) {
+            hitSheep = sh;
+            break;
+          }
+        }
+      }
+
+      // 4. Check Gates
+      if (!hitWildFlower && !hitCat && !hitSheep) {
         for (const f of st.fences) {
           if (!f.isGate) continue;
           const gx = ((f.x1 + f.x2) / 2) * W;
@@ -274,28 +370,24 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         }
       }
 
-      if (!hitSheep && !hitGateId) {
+      // 5. Check Placed Objects
+      if (!hitWildFlower && !hitCat && !hitSheep && !hitGateId) {
         const sortedObjs = [...st.objects].sort((a, b) => b.y - a.y);
         for (const obj of sortedObjs) {
           const cat = SHOP_ITEMS.find((i) => i.id === obj.itemId);
           if (!cat) continue;
-          const ow = cat.widthRatio * W;
-          const oh = ow * 0.95;
+          const ow = Math.max(40, cat.widthRatio * W);
+          const oh = obj.itemId === 'gardenPlot' ? ow * 0.52 : ow * 0.95;
           const ox = obj.x * W;
           const oy = obj.y * H;
-          if (
-            px >= ox - ow * 0.5 &&
-            px <= ox + ow * 0.5 &&
-            py >= oy - oh &&
-            py <= oy + 10
-          ) {
+          if (px >= ox - ow * 0.52 && px <= ox + ow * 0.52 && py >= oy - oh && py <= oy + 12) {
             hitObj = obj;
             break;
           }
         }
       }
 
-      return { hitSheep, hitObj, hitGateId };
+      return { hitSheep, hitCat, hitWildFlower, hitObj, hitGateId };
     };
 
     const scheduleNextFrame = (delayMs: number) => {
@@ -317,20 +409,35 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       const lp = livePropsRef.current;
       const forceAll = lp.activeTool !== 'hand' || lp.buildAction.kind !== 'none';
       const rects: Array<[number, number, number, number]> = [];
+      const unitScale = Math.max(0.65, W / 1440);
 
       if (!forceAll && st.settings.sheepAboveIcons) {
         for (const sh of st.sheep) {
           const depth = 1 - (1 - sh.y) * 0.25;
           const sw = 0.072 * W * depth * (sh.ageYears < 1 ? 0.68 : 1);
           const shH = sw * 0.78;
-          const sx = sh.x * W;
-          const sy = sh.y * H;
           rects.push([
-            Math.round(sx - sw * 0.52),
-            Math.round(sy - shH * 0.94),
-            Math.round(sw * 1.04),
-            Math.round(shH * 1.08),
+            Math.round(sh.x * W - sw * 0.54),
+            Math.round(sh.y * H - shH * 0.96),
+            Math.round(sw * 1.08),
+            Math.round(shH * 1.12),
           ]);
+        }
+        if (st.cat) {
+          rects.push([
+            Math.round(st.cat.x * W - 30 * unitScale),
+            Math.round(st.cat.y * H - 40 * unitScale),
+            Math.round(60 * unitScale),
+            Math.round(50 * unitScale),
+          ]);
+        }
+        if (st.wildFlowers) {
+          for (const wf of st.wildFlowers) {
+            rects.push([Math.round(wf.x * W - 22), Math.round(wf.y * H - 36), 44, 44]);
+          }
+        }
+        for (const p of st.piles) {
+          rects.push([Math.round(p.x * W - 44), Math.round(p.y * H - 32), 88, 48]);
         }
         for (const f of st.fences) {
           if (!f.isGate) continue;
@@ -342,13 +449,13 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         for (const obj of st.objects) {
           const cat = SHOP_ITEMS.find((i) => i.id === obj.itemId);
           if (!cat) continue;
-          const ow = cat.widthRatio * W;
-          const oh = ow * 0.95;
+          const ow = Math.max(40, cat.widthRatio * W);
+          const oh = obj.itemId === 'gardenPlot' ? ow * 0.55 : ow * 0.95;
           rects.push([
-            Math.round(obj.x * W - ow * 0.5),
+            Math.round(obj.x * W - ow * 0.52),
             Math.round(obj.y * H - oh),
-            Math.round(ow),
-            Math.round(oh + 10),
+            Math.round(ow * 1.04),
+            Math.round(oh + 12),
           ]);
         }
         const uiNodes = document.querySelectorAll(
@@ -375,7 +482,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       const st = stateRef.current;
       const lp = livePropsRef.current;
 
-      // 0% CPU/GPU fast sleep when paused, tab hidden, or covered by fullscreen/maximized app!
       if (lp.occluded || document.hidden) {
         sleepTimerId = window.setTimeout(() => {
           rafId = requestAnimationFrame(renderFrame);
@@ -383,20 +489,18 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         return;
       }
 
-      // Adaptive frame interval for MacBook M1 battery preservation:
-      // - 60 FPS during active mouse/tool interaction (for 2.5s)
-      // - 24 FPS during normal daytime background desktop life
-      // - 14 FPS during calm nighttime sleep
-      // - 2 FPS idle check when farm is explicitly paused
       const recentlyInteracted =
         nowMs - lastInteractionMs < 2500 ||
+        pointerRef.current.down ||
         lp.activeTool !== 'hand' ||
         lp.buildAction.kind !== 'none' ||
-        particlesRef.current.length > 0;
+        particlesRef.current.length > 0 ||
+        pondRipplesRef.current.length > 0;
       const checkSeason = getActiveSeason(st);
       const checkWeather = getActiveWeather(st, checkSeason);
       const checkNight = getNightFactor(st) > 0.65;
-      const hasPrecip = checkWeather === 'rain' || checkWeather === 'storm' || checkWeather === 'snow';
+      const hasPrecip =
+        checkWeather === 'rain' || checkWeather === 'storm' || checkWeather === 'snow';
 
       const targetIntervalMs = st.paused
         ? 500
@@ -405,8 +509,8 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         : hasPrecip
         ? 33
         : checkNight
-        ? 70
-        : 40;
+        ? 65
+        : 38;
 
       if (nowMs - lastDrawTime < targetIntervalMs - 2) {
         scheduleNextFrame(Math.max(8, targetIntervalMs - (nowMs - lastDrawTime)));
@@ -416,6 +520,11 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       const dt = Math.min(0.08, (nowMs - lastTime) / 1000);
       lastTime = nowMs;
       lastDrawTime = nowMs;
+
+      // Smoothly decay animal carry tilt
+      if (pointerRef.current.carriedAnimal) {
+        pointerRef.current.carriedAnimal.tilt *= Math.pow(0.08, dt);
+      }
 
       const rect = canvas.getBoundingClientRect();
       const W = rect.width;
@@ -427,22 +536,20 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
 
       syncMacHitboxes(W, H, nowMs);
 
-      // In split native macOS mode:
-      // - 'wallpaper' (below Finder desktop icons!) renders ground, pond, paths, grass, piles, fences, trees & houses
-      //   so NO tree, fence, pond, or cottage EVER covers or obscures ANY desktop icon or label!
-      // - 'overlay' (above Finder desktop icons) renders ONLY roaming sheep (when sheepAboveIcons=true), tool cursor & particles!
-      // - 'full' (simulator/web preview) renders everything on one canvas.
       const drawTerrainAndWorld = renderRole === 'full' || renderRole === 'wallpaper';
       const drawSheepAndFx =
         renderRole === 'full' ||
         (renderRole === 'overlay' && st.settings.sheepAboveIcons) ||
         (renderRole === 'wallpaper' && !st.settings.sheepAboveIcons);
 
-      // Slow-cadence throttle for background wallpaper layer when sheep are on the overlay
       if (renderRole === 'wallpaper' && st.settings.sheepAboveIcons) {
-        const worldSig = `${W}x${H}_${checkSeason}_${Math.round(getNightFactor(st) * 20)}_${st.paths.length}_${st.objects.length}_${st.fences.map((f) => f.gateOpen).join('')}_${st.piles.length}_${Math.floor(nowMs / 3000)}`;
+        const gardenSig = st.objects
+          .filter((o) => o.itemId === 'gardenPlot')
+          .map((o) => o.gardenSlots?.map((s) => `${s.flowerId}_${Math.round(s.growth * 10)}`).join(','))
+          .join('|');
+        const worldSig = `${W}x${H}_${checkSeason}_${Math.round(getNightFactor(st) * 20)}_${Math.round((st.weatherCycle?.rainbowTimerSec ?? 0) / 3)}_${st.paths.length}_${st.objects.length}_${gardenSig}_${st.fences.map((f) => f.gateOpen).join('')}_${st.piles.length}_${Math.floor(nowMs / 1800)}`;
         if (worldSig === lastWallpaperKey) {
-          scheduleNextFrame(850);
+          scheduleNextFrame(750);
           return;
         }
         lastWallpaperKey = worldSig;
@@ -465,50 +572,58 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       const isNight = nightFactor > 0.55;
       const unitScale = Math.max(0.65, W / 1440);
 
-      // ── 1. Clean Watercolor Ground, Organic Pond & Continuous Sandy Paths ──
+      // Update pond ripples
+      for (const rp of pondRipplesRef.current) rp.age += dt;
+      pondRipplesRef.current = pondRipplesRef.current.filter((rp) => rp.age < 1.4);
+
+      // ── 1. Multi-Layered Storybook Backdrop, Cloud Shadows, Rainbow, Paths & Pond Pier ──
       if (drawTerrainAndWorld) {
-        const groundImg = getGroundSprite(season, isNight);
-        if (isReady(groundImg)) {
-          const k = Math.max(W / groundImg.naturalWidth, H / groundImg.naturalHeight);
-          const dw = groundImg.naturalWidth * k;
-          const dh = groundImg.naturalHeight * k;
-          ctx.drawImage(groundImg, (W - dw) / 2, (H - dh) / 2, dw, dh);
-        } else {
-          ctx.fillStyle =
-            season === 'winter'
-              ? '#DDE4E8'
-              : season === 'autumn'
-              ? '#D5C28A'
-              : season === 'spring'
-              ? '#C8D39E'
-              : '#D3D4A9';
-          ctx.fillRect(0, 0, W, H);
+        drawStylizedMeadowBackdrop(ctx, W, H, season, unitScale);
+
+        // Gently drifting cloud shadows in sunny / cloudy daytime!
+        if (!isNight && (weather === 'sunny' || weather === 'cloudy')) {
+          ctx.save();
+          ctx.fillStyle = season === 'winter' ? 'rgba(150, 178, 204, 0.10)' : 'rgba(92, 118, 76, 0.08)';
+          for (let c = 0; c < 2; c++) {
+            const cx = (((nowMs / 36000 + c * 0.52) % 1.4) - 0.2) * W;
+            const cy = H * (0.38 + c * 0.28);
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, W * 0.18, H * 0.075, -0.1, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
         }
 
-        // Rich atmospheric twilight tint (never muddy grey — keeps icons & sheep crisp!)
+        // After-rain watercolor rainbow!
+        const rbSec = st.weatherCycle?.rainbowTimerSec ?? 0;
+        if (rbSec > 0 && !isNight) {
+          const rbAlpha = Math.min(1, rbSec / 12, (75 - rbSec + 4) / 10);
+          drawAfterRainRainbow(ctx, W, H, rbAlpha, unitScale);
+        }
+
+        // Atmospheric twilight indigo tint + warm pasture glow
         if (nightFactor > 0.02) {
-          ctx.fillStyle = `rgba(32, 42, 78, ${(nightFactor * 0.48).toFixed(3)})`;
+          ctx.fillStyle = `rgba(30, 40, 76, ${(nightFactor * 0.48).toFixed(3)})`;
           ctx.fillRect(0, 0, W, H);
 
-          // Soft ambient lantern/pasture warmth around the sheep pen at night
           const penGlow = ctx.createRadialGradient(
-            W * 0.32,
-            H * 0.68,
+            W * 0.34,
+            H * 0.66,
             10,
-            W * 0.32,
-            H * 0.68,
-            W * 0.22
+            W * 0.34,
+            H * 0.66,
+            W * 0.26
           );
-          penGlow.addColorStop(0, `rgba(255, 222, 148, ${(nightFactor * 0.16).toFixed(3)})`);
-          penGlow.addColorStop(1, 'rgba(255, 222, 148, 0)');
+          penGlow.addColorStop(0, `rgba(255, 224, 150, ${(nightFactor * 0.18).toFixed(3)})`);
+          penGlow.addColorStop(1, 'rgba(255, 224, 150, 0)');
           ctx.fillStyle = penGlow;
           ctx.fillRect(0, 0, W, H);
         }
 
-        // Smooth continuous sandy garden paths (no separated stepping-stone circles!)
+        // Smooth continuous sandy & cobblestone paths (zero circles!)
         drawContinuousGardenPaths(ctx, st.paths, W, H, season, unitScale, isNight);
 
-        // Organic hand-drawn storybook lagoon pond (single pond, crisp colors!)
+        // Lagoon Pond with Wooden Pier, Ducks & Ripples
         drawStorybookPond(
           ctx,
           st.pond.x * W,
@@ -517,7 +632,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           st.pond.ry * H,
           season,
           unitScale,
-          isNight
+          isNight,
+          nowMs,
+          pondRipplesRef.current
         );
       }
 
@@ -526,291 +643,458 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         return;
       }
 
-      // ── 3. Y-Sorted 2.5D Render List ──
+      // ── 2. Y-Sorted 2.5D Render List ──
       const drawables: Array<{ y: number; draw: () => void }> = [];
+      const carried = pointerRef.current.carriedAnimal;
 
       if (drawTerrainAndWorld) {
-      // Grass tufts
-      const swayBase = st.paused ? 0 : nowMs / 950;
-      for (const g of st.grass) {
-        const gy = g.y * H;
-        drawables.push({
-          y: gy - 4,
-          draw: () =>
-            drawGrassTuft(
-              ctx,
-              g.x * W,
-              gy,
-              g.growth,
-              g.variant,
-              season,
-              swayBase + g.x * 11 + g.y * 7,
-              unitScale,
-              isNight
-            ),
-        });
+        const swayBase = st.paused ? 0 : nowMs / 950;
+        for (const g of st.grass) {
+          const gy = g.y * H;
+          drawables.push({
+            y: gy - 4,
+            draw: () =>
+              drawGrassTuft(
+                ctx,
+                g.x * W,
+                gy,
+                g.growth,
+                g.variant,
+                season,
+                swayBase + g.x * 11 + g.y * 7,
+                unitScale,
+                isNight
+              ),
+          });
+        }
+
+        // Obstacles: Snow Drifts, Leaf Piles & Rain Puddles
+        for (const p of st.piles) {
+          const py = p.y * H;
+          drawables.push({
+            y: py,
+            draw: () => {
+              if (p.kind === 'puddle') {
+                drawRainPuddle(ctx, p.x * W, py, unitScale, p.amount, p.variant, isNight, nowMs);
+                return;
+              }
+              const img = getSprite(
+                `${p.kind === 'leaves' ? 'leaves' : 'drift'}_${p.variant}.webp`
+              );
+              if (!isReady(img)) return;
+              const pw = 92 * unitScale * (0.45 + 0.55 * Math.max(0.1, p.amount));
+              const ph = (pw * img.naturalHeight) / img.naturalWidth;
+              ctx.save();
+              ctx.globalAlpha = Math.max(0.3, p.amount) * (isNight ? 0.86 : 1);
+              ctx.drawImage(img, p.x * W - pw / 2, py - ph * 0.78, pw, ph);
+              ctx.restore();
+            },
+          });
+        }
+
+        // Fences & Gates
+        for (const f of st.fences) {
+          const midY = ((f.y1 + f.y2) / 2) * H;
+          drawables.push({
+            y: midY,
+            draw: () =>
+              drawFenceSegment(
+                ctx,
+                f.x1 * W,
+                f.y1 * H,
+                f.x2 * W,
+                f.y2 * H,
+                f.style,
+                f.isGate,
+                f.gateOpen,
+                unitScale,
+                isNight
+              ),
+          });
+        }
+
+        // Placed Objects (Buildings, Vet Clinic, Garden Bed, Bell, Decor, Holiday)
+        for (const obj of st.objects) {
+          const cat = SHOP_ITEMS.find((i) => i.id === obj.itemId);
+          if (!cat) continue;
+          const ox = obj.x * W;
+          const oy = obj.y * H;
+
+          drawables.push({
+            y: oy,
+            draw: () => {
+              const animRem = obj.animUntil && obj.animUntil > nowMs ? obj.animUntil - nowMs : 0;
+              const bounce = animRem > 0 ? Math.sin((animRem / 700) * Math.PI * 3) * 0.045 : 0;
+
+              if (obj.itemId === 'waterTrough') {
+                drawWaterTrough(
+                  ctx,
+                  ox,
+                  oy,
+                  unitScale * (1 + bounce),
+                  obj.supply ?? 80,
+                  !!obj.frozen,
+                  isNight
+                );
+                return;
+              }
+              if (obj.itemId === 'hayFeeder') {
+                drawHayFeeder(ctx, ox, oy, unitScale * (1 + bounce), obj.supply ?? 10, isNight);
+                return;
+              }
+              if (obj.itemId === 'farmBell') {
+                const bellSwing =
+                  animRem > 0 ? Math.sin((animRem / 1100) * Math.PI * 7) * 0.45 : 0;
+                drawFarmBell(ctx, ox, oy, unitScale, bellSwing, isNight);
+                return;
+              }
+              if (obj.itemId === 'gardenPlot') {
+                drawGardenPlot(ctx, ox, oy, unitScale * (1 + bounce * 0.5), obj.gardenSlots, isNight, nowMs);
+                return;
+              }
+              if (obj.itemId === 'vetClinic') {
+                drawVetClinic(ctx, ox, oy, unitScale * (1 + bounce * 0.6), season, isNight, nowMs);
+                return;
+              }
+
+              let img: HTMLImageElement;
+              if (obj.category === 'building' || obj.itemId === 'lantern') {
+                img = getHouseSprite(obj.itemId, season, isNight);
+              } else if (
+                obj.itemId === 'decor_tree' ||
+                obj.itemId === 'decor_blossomTree' ||
+                obj.itemId === 'decor_bush'
+              ) {
+                img = getDecorSprite(obj.itemId, season);
+              } else if (obj.category === 'holiday') {
+                img = getSprite(
+                  isNight && cat.glowsAtNight ? `${obj.itemId}_night.webp` : `${obj.itemId}.webp`
+                );
+              } else {
+                img = getSprite(cat.spriteKey);
+              }
+
+              if (!isReady(img)) return;
+              const dw = cat.widthRatio * W * (1 + bounce);
+              const dh = (dw * img.naturalHeight) / img.naturalWidth;
+
+              // Subtle gentle tree wind sway!
+              const treeSway =
+                !st.paused &&
+                (obj.itemId === 'decor_tree' || obj.itemId === 'decor_blossomTree')
+                  ? Math.sin(nowMs / 1600 + obj.x * 9) * 0.018
+                  : 0;
+
+              ctx.save();
+              if (isNight && cat.glowsAtNight) {
+                const haloR = obj.itemId === 'lantern' ? dw * 2.2 : dw * 0.95;
+                const grad = ctx.createRadialGradient(
+                  ox,
+                  oy - dh * 0.45,
+                  2,
+                  ox,
+                  oy - dh * 0.45,
+                  haloR
+                );
+                grad.addColorStop(0, 'rgba(255, 222, 138, 0.48)');
+                grad.addColorStop(1, 'rgba(255, 222, 138, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(ox, oy - dh * 0.45, haloR, 0, Math.PI * 2);
+                ctx.fill();
+              } else if (isNight && !cat.glowsAtNight) {
+                ctx.globalAlpha = 0.88;
+              }
+
+              ctx.translate(ox, oy);
+              if (treeSway !== 0) ctx.rotate(treeSway);
+              if (obj.flipped) ctx.scale(-1, 1);
+              ctx.drawImage(img, -dw / 2, -dh * 0.94, dw, dh);
+              ctx.restore();
+            },
+          });
+        }
       }
 
-      // Leaf piles & Snow drifts
-      for (const p of st.piles) {
-        const py = p.y * H;
-        drawables.push({
-          y: py,
-          draw: () => {
-            const img = getSprite(
-              `${p.kind === 'leaves' ? 'leaves' : 'drift'}_${p.variant}.webp`
-            );
-            if (!isReady(img)) return;
-            const pw = 92 * unitScale * (0.45 + 0.55 * Math.max(0.1, p.amount));
-            const ph = (pw * img.naturalHeight) / img.naturalWidth;
-            ctx.save();
-            ctx.globalAlpha = Math.max(0.3, p.amount) * (isNight ? 0.86 : 1);
-            ctx.drawImage(img, p.x * W - pw / 2, py - ph * 0.78, pw, ph);
-            ctx.restore();
-          },
-        });
-      }
+      // ── 3. Wild Collectible Flowers, Sheep (with Outfits & Lift Animation) & Melissa Cat ──
+      if (drawSheepAndFx) {
+        // Wild Collectible Flowers sparkling on the pasture
+        if (st.wildFlowers) {
+          for (const wf of st.wildFlowers) {
+            const fy = wf.y * H;
+            drawables.push({
+              y: fy - 1,
+              draw: () =>
+                drawCollectibleFlower(
+                  ctx,
+                  wf.flowerId,
+                  wf.x * W,
+                  fy,
+                  unitScale * 1.12,
+                  1.0,
+                  nowMs / 1000 + wf.x * 5
+                ),
+            });
+          }
+        }
 
-      // Fences & Gates
-      for (const f of st.fences) {
-        const midY = ((f.y1 + f.y2) / 2) * H;
-        drawables.push({
-          y: midY,
-          draw: () =>
-            drawFenceSegment(
-              ctx,
-              f.x1 * W,
-              f.y1 * H,
-              f.x2 * W,
-              f.y2 * H,
-              f.style,
-              f.isGate,
-              f.gateOpen,
-              unitScale,
-              isNight
-            ),
-        });
-      }
-
-      // Placed Objects (Buildings, Utilities, Decor, Holiday)
-      for (const obj of st.objects) {
-        const cat = SHOP_ITEMS.find((i) => i.id === obj.itemId);
-        if (!cat) continue;
-        const ox = obj.x * W;
-        const oy = obj.y * H;
-
-        drawables.push({
-          y: oy,
-          draw: () => {
-            const bounce =
-              obj.animUntil && obj.animUntil > nowMs
-                ? Math.sin(((obj.animUntil - nowMs) / 700) * Math.PI * 3) * 0.045
+        // Melissa the Black Scottish Fold Cat!
+        if (st.cat) {
+          const cat = st.cat;
+          const isCatLifted =
+            carried?.active && carried.kind === 'cat' ? true : false;
+          const cy = cat.y * H;
+          drawables.push({
+            y: isCatLifted ? H + 50 : cy,
+            draw: () => {
+              const cx = cat.x * W;
+              const liftY = isCatLifted
+                ? 24 * unitScale
+                : cat.hopTimer > 0
+                ? Math.sin((cat.hopTimer / 0.5) * Math.PI) * 14 * unitScale
                 : 0;
 
-            if (obj.itemId === 'waterTrough') {
-              drawWaterTrough(
+              if (isCatLifted) {
+                ctx.save();
+                ctx.fillStyle = 'rgba(58, 56, 44, 0.16)';
+                ctx.beginPath();
+                ctx.ellipse(cx, cy + 2 * unitScale, 15 * unitScale, 4 * unitScale, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+
+              drawMelissaCat(
                 ctx,
-                ox,
-                oy,
-                unitScale * (1 + bounce),
-                obj.supply ?? 80,
-                !!obj.frozen,
-                isNight
+                cx,
+                cy - liftY,
+                unitScale * 1.05,
+                cat.dir,
+                cat.pose,
+                nowMs,
+                isCatLifted,
+                isCatLifted ? carried?.tilt ?? 0 : 0
               );
-              return;
-            }
-            if (obj.itemId === 'hayFeeder') {
-              drawHayFeeder(ctx, ox, oy, unitScale * (1 + bounce), obj.supply ?? 10, isNight);
-              return;
-            }
 
-            let img: HTMLImageElement;
-            if (obj.category === 'building' || obj.itemId === 'lantern') {
-              img = getHouseSprite(obj.itemId, season, isNight);
-            } else if (
-              obj.itemId === 'decor_tree' ||
-              obj.itemId === 'decor_blossomTree' ||
-              obj.itemId === 'decor_bush'
-            ) {
-              img = getDecorSprite(obj.itemId, season);
-            } else if (obj.category === 'holiday') {
-              img = getSprite(
-                isNight && cat.glowsAtNight ? `${obj.itemId}_night.webp` : `${obj.itemId}.webp`
+              if (st.settings.showMoodBubbles && cat.moodBubble) {
+                const by = cy - 42 * unitScale - liftY;
+                ctx.save();
+                ctx.fillStyle = '#FBF8F1';
+                ctx.strokeStyle = '#3A2F2A';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.roundRect(cx - 18 * unitScale, by - 10 * unitScale, 36 * unitScale, 20 * unitScale, 9 * unitScale);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#D65B66';
+                ctx.font = `700 ${Math.round(11.5 * unitScale)}px Nunito, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(cat.moodBubble, cx, by + 0.5);
+                ctx.restore();
+              } else if (st.settings.showNamesOnHover && pointerRef.current.hoveredCat && !isCatLifted) {
+                const ny = cy - 40 * unitScale;
+                ctx.save();
+                ctx.font = `700 ${Math.round(12.5 * unitScale)}px Nunito, sans-serif`;
+                const label = `🐾 ${cat.name}`;
+                const tw = ctx.measureText(label).width;
+                const pw = tw + 16 * unitScale;
+                const ph = 21 * unitScale;
+                ctx.fillStyle = '#FBF8F1';
+                ctx.strokeStyle = '#3A2F2A';
+                ctx.lineWidth = 1.7;
+                ctx.beginPath();
+                ctx.roundRect(cx - pw / 2, ny - ph / 2, pw, ph, 999);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#3A2F2A';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(label, cx, ny + 0.5);
+                ctx.restore();
+              }
+            },
+          });
+        }
+
+        // Sheep Flock (with Breathing, Outfits, and Tactile Lift-and-Carry Animation!)
+        for (const sh of st.sheep) {
+          const isLifted =
+            carried?.active && carried.kind === 'sheep' && carried.id === sh.id ? true : false;
+          const sy = sh.y * H;
+
+          drawables.push({
+            y: isLifted ? H + 60 : sy,
+            draw: () => {
+              const isLamb = sh.ageYears < 1.0;
+              const depth = 1 - (1 - sh.y) * 0.25;
+              let pose: Parameters<typeof getSheepSprite>[4] = 'idle';
+              if (isLifted) {
+                // Dangling kicking legs while carried in the air!
+                pose = `walk${Math.floor(nowMs / 95) % 4}` as 'walk0' | 'walk1' | 'walk2' | 'walk3';
+              } else if (sh.hopTimer > 0) {
+                pose = 'jump';
+              } else if (sh.activity === 'sleep') {
+                pose = 'sleep';
+              } else if (
+                sh.activity === 'walk' ||
+                sh.activity === 'tag' ||
+                sh.activity === 'shelter'
+              ) {
+                pose = `walk${sh.animFrame % 4}` as 'walk0' | 'walk1' | 'walk2' | 'walk3';
+              } else if (sh.activity === 'graze' || sh.activity === 'drink') {
+                pose = `graze${sh.animFrame % 2}` as 'graze0' | 'graze1';
+              } else if (sh.activity === 'happy') {
+                pose = 'happy';
+              }
+
+              const { img, syntheticWalkBob, scaleFactor } = getSheepSprite(
+                sh.color,
+                isLamb,
+                sh.wool,
+                sh.sweater,
+                pose
               );
-            } else {
-              img = getSprite(cat.spriteKey);
-            }
+              if (!isReady(img)) return;
 
-            if (!isReady(img)) return;
-            const dw = cat.widthRatio * W * (1 + bounce);
-            const dh = (dw * img.naturalHeight) / img.naturalWidth;
-
-            ctx.save();
-            if (isNight && cat.glowsAtNight) {
-              const haloR = obj.itemId === 'lantern' ? dw * 2.2 : dw * 0.95;
-              const grad = ctx.createRadialGradient(
-                ox,
-                oy - dh * 0.45,
-                2,
-                ox,
-                oy - dh * 0.45,
-                haloR
-              );
-              grad.addColorStop(0, 'rgba(255, 222, 138, 0.48)');
-              grad.addColorStop(1, 'rgba(255, 222, 138, 0)');
-              ctx.fillStyle = grad;
-              ctx.beginPath();
-              ctx.arc(ox, oy - dh * 0.45, haloR, 0, Math.PI * 2);
-              ctx.fill();
-            } else if (isNight && !cat.glowsAtNight) {
-              ctx.globalAlpha = 0.88;
-            }
-
-            ctx.translate(ox, oy);
-            if (obj.flipped) ctx.scale(-1, 1);
-            ctx.drawImage(img, -dw / 2, -dh * 0.94, dw, dh);
-            ctx.restore();
-          },
-        });
-      }
-      } // end if (drawTerrainAndWorld)
-
-      // Sheep Entities (high contrast even at night so they never merge into background!)
-      if (drawSheepAndFx) {
-      for (const sh of st.sheep) {
-        const sy = sh.y * H;
-        drawables.push({
-          y: sy,
-          draw: () => {
-            const isLamb = sh.ageYears < 1.0;
-            const depth = 1 - (1 - sh.y) * 0.25;
-            let pose: Parameters<typeof getSheepSprite>[4] = 'idle';
-            if (sh.hopTimer > 0) pose = 'jump';
-            else if (sh.activity === 'sleep') pose = 'sleep';
-            else if (
-              sh.activity === 'walk' ||
-              sh.activity === 'tag' ||
-              sh.activity === 'shelter'
-            ) {
-              pose = `walk${sh.animFrame % 4}` as 'walk0' | 'walk1' | 'walk2' | 'walk3';
-            } else if (sh.activity === 'graze' || sh.activity === 'drink') {
-              pose = `graze${sh.animFrame % 2}` as 'graze0' | 'graze1';
-            } else if (sh.activity === 'happy') {
-              pose = 'happy';
-            }
-
-            const { img, syntheticWalkBob, scaleFactor } = getSheepSprite(
-              sh.color,
-              isLamb,
-              sh.wool,
-              sh.sweater,
-              pose
-            );
-            if (!isReady(img)) return;
-
-            const baseW = 0.072 * W * depth * scaleFactor;
-            const baseH = (baseW * img.naturalHeight) / img.naturalWidth;
-            const sx = sh.x * W;
-            const hopOffset =
-              sh.hopTimer > 0
+              const baseW = 0.072 * W * depth * scaleFactor;
+              const baseH = (baseW * img.naturalHeight) / img.naturalWidth;
+              const sx = sh.x * W;
+              const liftOffset = isLifted
+                ? (26 + Math.sin(nowMs / 130) * 2.5) * unitScale
+                : sh.hopTimer > 0
                 ? Math.sin((sh.hopTimer / 0.62) * Math.PI) * 18 * unitScale
                 : syntheticWalkBob && !st.paused
                 ? Math.abs(Math.sin(nowMs / 120)) * 3.5 * unitScale
                 : 0;
 
-            // Selection golden ring under selected sheep (matches shot_3.webp!)
-            if (lp.selectedSheepId === sh.id) {
-              ctx.save();
-              ctx.strokeStyle = '#E6B64E';
-              ctx.lineWidth = 2.4 * unitScale;
-              ctx.beginPath();
-              ctx.ellipse(sx, sy - 2 * unitScale, baseW * 0.44, baseW * 0.13, 0, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.restore();
-            }
+              if (lp.selectedSheepId === sh.id && !isLifted) {
+                ctx.save();
+                ctx.strokeStyle = '#E6B64E';
+                ctx.lineWidth = 2.4 * unitScale;
+                ctx.beginPath();
+                ctx.ellipse(sx, sy - 2 * unitScale, baseW * 0.44, baseW * 0.13, 0, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+              }
 
-            // Signature diagonal-hatched oval shadow underneath sheep
-            if (hatchPattern) {
-              ctx.save();
-              ctx.fillStyle = hatchPattern;
-              ctx.beginPath();
-              ctx.ellipse(sx, sy - 1 * unitScale, baseW * 0.36, baseW * 0.1, 0, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
-            }
+              // Ground shadow (shrinks gracefully while lifted in the air!)
+              if (hatchPattern) {
+                const shadowScale = isLifted ? 0.68 : 1.0;
+                ctx.save();
+                ctx.globalAlpha = isLifted ? 0.55 : 1.0;
+                ctx.fillStyle = hatchPattern;
+                ctx.beginPath();
+                ctx.ellipse(
+                  sx,
+                  sy - 1 * unitScale,
+                  baseW * 0.36 * shadowScale,
+                  baseW * 0.1 * shadowScale,
+                  0,
+                  0,
+                  Math.PI * 2
+                );
+                ctx.fill();
+                ctx.restore();
+              }
 
-            // Sheep sprite (0 CSS filters = blazing fast hardware drawImage!)
-            ctx.save();
-            if (isNight) ctx.globalAlpha = 0.96;
-            ctx.translate(sx, sy - hopOffset);
-            if (sh.dir < 0) ctx.scale(-1, 1);
-            ctx.drawImage(img, -baseW * 0.48, -baseH * 0.9, baseW, baseH);
-            ctx.restore();
+              // Subtle breathing squash-and-stretch
+              const breath =
+                !st.paused && !isLifted && (sh.activity === 'idle' || sh.activity === 'sleep')
+                  ? Math.sin(nowMs / 680 + sh.x * 10) * 0.014
+                  : 0;
 
-            // Orange "!" Alert Marker if sheep needs care, OR Mood Bubble, OR Hover Name Pill
-            const needsHelp = sh.food < 18 || sh.water < 18 || sh.health < 45;
-            const isHovered = pointerRef.current.hoveredSheepId === sh.id;
+              ctx.save();
+              if (isNight) ctx.globalAlpha = 0.96;
+              ctx.translate(sx, sy - liftOffset);
+              if (isLifted && carried) {
+                ctx.rotate(carried.tilt);
+              }
+              if (sh.dir < 0) ctx.scale(-1, 1);
+              if (breath !== 0) ctx.scale(1 + breath, 1 - breath);
 
-            if (needsHelp) {
-              const bx = sx;
-              const by = sy - baseH * 0.96 - hopOffset;
-              ctx.save();
-              ctx.fillStyle = '#E57A3C';
-              ctx.strokeStyle = '#3A2F2A';
-              ctx.lineWidth = 1.8;
-              ctx.beginPath();
-              ctx.arc(bx, by, 10 * unitScale, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.stroke();
-              ctx.fillStyle = '#FFF';
-              ctx.font = `800 ${Math.round(13 * unitScale)}px Nunito, sans-serif`;
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText('!', bx, by + 0.5);
-              ctx.restore();
-            } else if (st.settings.showMoodBubbles && sh.moodBubble) {
-              const bx = sx;
-              const by = sy - baseH * 0.98 - hopOffset;
-              ctx.save();
-              ctx.fillStyle = '#FBF8F1';
-              ctx.strokeStyle = '#3A2F2A';
-              ctx.lineWidth = 1.7;
-              ctx.beginPath();
-              ctx.roundRect(bx - 16 * unitScale, by - 11 * unitScale, 32 * unitScale, 22 * unitScale, 10 * unitScale);
-              ctx.fill();
-              ctx.stroke();
-              ctx.fillStyle = sh.moodBubble === '♥' ? '#D65B66' : '#3A2F2A';
-              ctx.font = `700 ${Math.round(12 * unitScale)}px Nunito, sans-serif`;
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(sh.moodBubble, bx, by + 0.5);
-              ctx.restore();
-            }
+              ctx.drawImage(img, -baseW * 0.48, -baseH * 0.9, baseW, baseH);
 
-            if (st.settings.showNamesOnHover && isHovered && lp.selectedSheepId !== sh.id) {
-              const ny = sy - baseH * 0.98 - hopOffset - (sh.moodBubble ? 24 * unitScale : 0);
-              ctx.save();
-              ctx.font = `700 ${Math.round(13 * unitScale)}px Nunito, sans-serif`;
-              const tw = ctx.measureText(sh.name).width;
-              const pw = tw + 18 * unitScale;
-              const ph = 22 * unitScale;
-              ctx.fillStyle = '#FBF8F1';
-              ctx.strokeStyle = '#3A2F2A';
-              ctx.lineWidth = 1.8;
-              ctx.beginPath();
-              ctx.roundRect(sx - pw / 2, ny - ph / 2, pw, ph, 999);
-              ctx.fill();
-              ctx.stroke();
-              ctx.fillStyle = '#3A2F2A';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(sh.name, sx, ny + 0.5);
+              // Draw Wearable Outfit / Accessory directly on the sheep!
+              if (sh.accessory && sh.activity !== 'sleep') {
+                drawSheepAccessory(ctx, sh.accessory, baseW, baseH, unitScale * depth);
+              }
               ctx.restore();
-            }
-          },
-        });
+
+              const needsHelp = sh.food < 18 || sh.water < 18 || sh.health < 45;
+              const isHovered = pointerRef.current.hoveredSheepId === sh.id;
+
+              if (needsHelp && !isLifted) {
+                const bx = sx;
+                const by = sy - baseH * 0.96 - liftOffset;
+                ctx.save();
+                ctx.fillStyle = '#E57A3C';
+                ctx.strokeStyle = '#3A2F2A';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.arc(bx, by, 10 * unitScale, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#FFF';
+                ctx.font = `800 ${Math.round(13 * unitScale)}px Nunito, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText('!', bx, by + 0.5);
+                ctx.restore();
+              } else if (st.settings.showMoodBubbles && sh.moodBubble && !isLifted) {
+                const bx = sx;
+                const by = sy - baseH * 0.98 - liftOffset;
+                ctx.save();
+                ctx.fillStyle = '#FBF8F1';
+                ctx.strokeStyle = '#3A2F2A';
+                ctx.lineWidth = 1.7;
+                ctx.beginPath();
+                ctx.roundRect(
+                  bx - 16 * unitScale,
+                  by - 11 * unitScale,
+                  32 * unitScale,
+                  22 * unitScale,
+                  10 * unitScale
+                );
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle =
+                  sh.moodBubble === '♥' || sh.moodBubble === '✚' ? '#D65B66' : '#3A2F2A';
+                ctx.font = `700 ${Math.round(12 * unitScale)}px Nunito, sans-serif`;
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(sh.moodBubble, bx, by + 0.5);
+                ctx.restore();
+              }
+
+              if (
+                st.settings.showNamesOnHover &&
+                isHovered &&
+                lp.selectedSheepId !== sh.id &&
+                !isLifted
+              ) {
+                const ny = sy - baseH * 0.98 - liftOffset - (sh.moodBubble ? 24 * unitScale : 0);
+                ctx.save();
+                ctx.font = `700 ${Math.round(13 * unitScale)}px Nunito, sans-serif`;
+                const tw = ctx.measureText(sh.name).width;
+                const pw = tw + 18 * unitScale;
+                const ph = 22 * unitScale;
+                ctx.fillStyle = '#FBF8F1';
+                ctx.strokeStyle = '#3A2F2A';
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.roundRect(sx - pw / 2, ny - ph / 2, pw, ph, 999);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#3A2F2A';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(sh.name, sx, ny + 0.5);
+                ctx.restore();
+              }
+            },
+          });
+        }
       }
-      } // end if (drawSheepAndFx)
 
       drawables.sort((a, b) => a.y - b.y);
       for (const item of drawables) {
@@ -822,305 +1106,541 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         (renderRole === 'overlay' && (lp.buildAction.kind !== 'none' || lp.activeTool !== 'hand'));
 
       if (drawForegroundFx) {
-      // ── 4. Spirit Clouds (gentle old age farewell) ──
-      if (spiritsRef.current.length > 0) {
-        const spiritImg = getSprite('sheep_spirit.webp');
-        for (const sp of spiritsRef.current) {
-          sp.y -= dt * 0.035;
-          sp.alpha -= dt * 0.14;
-          if (isReady(spiritImg) && sp.alpha > 0) {
+        // ── 4. Spirit Clouds ──
+        if (spiritsRef.current.length > 0) {
+          const spiritImg = getSprite('sheep_spirit.webp');
+          for (const sp of spiritsRef.current) {
+            sp.y -= dt * 0.035;
+            sp.alpha -= dt * 0.14;
+            if (isReady(spiritImg) && sp.alpha > 0) {
+              ctx.save();
+              ctx.globalAlpha = Math.max(0, sp.alpha);
+              const sw = 105 * unitScale;
+              const shH = (sw * spiritImg.naturalHeight) / spiritImg.naturalWidth;
+              ctx.drawImage(spiritImg, sp.x * W - sw / 2, sp.y * H - shH / 2, sw, shH);
+              ctx.restore();
+            }
+          }
+          spiritsRef.current = spiritsRef.current.filter((s) => s.alpha > 0);
+        }
+
+        // ── 5. Daytime Fluttering Butterflies & Nighttime Shooting Star ──
+        if (
+          !st.paused &&
+          !isNight &&
+          (season === 'spring' || season === 'summer') &&
+          weather === 'sunny'
+        ) {
+          for (const bf of butterfliesRef.current) {
+            bf.ph += dt * 1.9;
+            bf.x += Math.cos(bf.ph * 0.65) * 0.012 * dt;
+            bf.y += Math.sin(bf.ph * 1.1) * 0.01 * dt;
+            if (bf.x < 0.18) bf.x = 0.8;
+            if (bf.x > 0.82) bf.x = 0.2;
+            const bx = bf.x * W;
+            const by = bf.y * H;
+            const flap = 0.35 + 0.65 * Math.abs(Math.sin(nowMs / 85 + bf.ph));
+
             ctx.save();
-            ctx.globalAlpha = Math.max(0, sp.alpha);
-            const sw = 105 * unitScale;
-            const shH = (sw * spiritImg.naturalHeight) / spiritImg.naturalWidth;
-            ctx.drawImage(spiritImg, sp.x * W - sw / 2, sp.y * H - shH / 2, sw, shH);
-            ctx.restore();
-          }
-        }
-        spiritsRef.current = spiritsRef.current.filter((s) => s.alpha > 0);
-      }
-
-      // ── 5. Build Mode Ghost Preview ──
-      const ptr = pointerRef.current;
-      const curBuild = lp.buildAction;
-      if (ptr.x > 0 && curBuild.kind !== 'none') {
-        if (curBuild.kind === 'place') {
-          const cat = SHOP_ITEMS.find((i) => i.id === curBuild.itemId);
-          if (cat) {
-            ctx.save();
-            ctx.globalAlpha = 0.68;
-            if (curBuild.itemId === 'waterTrough') {
-              drawWaterTrough(ctx, ptr.x, ptr.y, unitScale, 80, false, false);
-            } else if (curBuild.itemId === 'hayFeeder') {
-              drawHayFeeder(ctx, ptr.x, ptr.y, unitScale, 12, false);
-            } else {
-              const img =
-                curBuild.category === 'building'
-                  ? getHouseSprite(curBuild.itemId, season, isNight)
-                  : getSprite(cat.spriteKey);
-              if (isReady(img)) {
-                const dw = cat.widthRatio * W;
-                const dh = (dw * img.naturalHeight) / img.naturalWidth;
-                ctx.drawImage(img, ptr.x - dw / 2, ptr.y - dh * 0.94, dw, dh);
-              }
-            }
-            ctx.restore();
-          }
-        } else if (curBuild.kind === 'fence' && ptr.fenceStart) {
-          ctx.save();
-          ctx.globalAlpha = 0.75;
-          drawFenceSegment(
-            ctx,
-            ptr.fenceStart.x,
-            ptr.fenceStart.y,
-            ptr.x,
-            ptr.y,
-            curBuild.style,
-            curBuild.isGate,
-            false,
-            unitScale,
-            false
-          );
-          ctx.restore();
-        }
-      }
-
-      // ── 6. Weather FX: Rain, Snow, Night Fireflies & Drifting Clouds ──
-      if (!st.paused && (weather === 'rain' || weather === 'storm')) {
-        ctx.fillStyle = weather === 'storm' ? 'rgba(42, 50, 84, 0.22)' : 'rgba(60, 72, 110, 0.12)';
-        ctx.fillRect(0, 0, W, H);
-        const densityScale = Math.max(0.5, W / 1200);
-        if (rainRef.current.length === 0) {
-          RAIN_LAYERS.forEach((l, L) => {
-            for (let i = 0; i < l.n * densityScale; i++) {
-              rainRef.current.push({
-                layer: L,
-                x: Math.random() * (W + H * RAIN_SLANT),
-                y: Math.random() * H,
-                len: l.len[0] + Math.random() * (l.len[1] - l.len[0]),
-                v: l.v[0] + Math.random() * (l.v[1] - l.v[0]),
-              });
-            }
-          });
-        }
-        ctx.lineCap = 'round';
-        RAIN_LAYERS.forEach((l, L) => {
-          ctx.strokeStyle = `rgba(225, 236, 245, ${l.a})`;
-          ctx.lineWidth = l.w;
-          ctx.beginPath();
-          for (const d of rainRef.current) {
-            if (d.layer !== L) continue;
-            d.y += d.v * dt;
-            d.x -= d.v * dt * RAIN_SLANT;
-            if (d.y - d.len > H || d.x < -20) {
-              if (L > 0 && splashesRef.current.length < 55 && Math.random() < 0.45) {
-                splashesRef.current.push({
-                  x: d.x,
-                  y: H * (0.35 + Math.random() * 0.6),
-                  t: 0,
-                });
-              }
-              d.x = Math.random() * (W + H * RAIN_SLANT);
-              d.y = -Math.random() * 40;
-            }
-            ctx.moveTo(d.x, d.y);
-            ctx.lineTo(d.x + d.len * RAIN_SLANT, d.y - d.len);
-          }
-          ctx.stroke();
-        });
-        ctx.lineWidth = 0.85;
-        for (const sp of splashesRef.current) {
-          sp.t += dt;
-          const k = sp.t / 0.35;
-          ctx.strokeStyle = `rgba(225, 236, 245, ${0.55 * (1 - k)})`;
-          ctx.beginPath();
-          ctx.ellipse(sp.x, sp.y, 1 + k * 5, 0.5 + k * 1.6, 0, 0, Math.PI * 2);
-          ctx.stroke();
-        }
-        splashesRef.current = splashesRef.current.filter((s) => s.t < 0.35);
-      } else {
-        rainRef.current = [];
-        splashesRef.current = [];
-      }
-
-      if (!st.paused && weather === 'snow') {
-        const densityScale = Math.max(0.5, W / 1200);
-        if (snowRef.current.length === 0) {
-          SNOW_LAYERS.forEach((l, L) => {
-            for (let i = 0; i < l.n * densityScale; i++) {
-              snowRef.current.push({
-                layer: L,
-                x: Math.random() * (W + 40) - 20,
-                y: Math.random() * H,
-                r: l.r[0] + Math.random() * (l.r[1] - l.r[0]),
-                v: l.v[0] + Math.random() * (l.v[1] - l.v[0]),
-                ph: Math.random() * Math.PI * 2,
-              });
-            }
-          });
-        }
-        SNOW_LAYERS.forEach((l, L) => {
-          ctx.fillStyle = `rgba(255, 255, 255, ${l.a})`;
-          ctx.strokeStyle = `rgba(120, 140, 170, ${l.a * 0.42})`;
-          ctx.lineWidth = 0.8;
-          ctx.beginPath();
-          for (const f of snowRef.current) {
-            if (f.layer !== L) continue;
-            f.ph += dt * 1.3;
-            f.y += f.v * dt;
-            f.x += (Math.sin(f.ph) * 9 - 6) * dt;
-            if (f.y - f.r > H || f.x < -12) {
-              f.x = Math.random() * (W + 40) - 20;
-              f.y = -6;
-            }
-            ctx.moveTo(f.x + f.r, f.y);
-            ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-          }
-          ctx.fill();
-          ctx.stroke();
-        });
-      } else {
-        snowRef.current = [];
-      }
-
-      // Night Fireflies
-      if (isNight && weather !== 'rain' && weather !== 'storm' && weather !== 'snow') {
-        for (const ff of firefliesRef.current) {
-          if (!st.paused) {
-            ff.ph += dt * ff.sp;
-            ff.x += Math.sin(ff.ph * 0.7) * 0.004 * dt;
-            ff.y += Math.cos(ff.ph * 0.9) * 0.004 * dt;
-          }
-          const glowAlpha = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(ff.ph * 1.8));
-          const fx = ff.x * W;
-          const fy = ff.y * H;
-          ctx.save();
-          ctx.globalAlpha = glowAlpha * nightFactor;
-          const g = ctx.createRadialGradient(fx, fy, 0, fx, fy, 8 * unitScale);
-          g.addColorStop(0, '#FFF8B8');
-          g.addColorStop(1, 'rgba(248, 243, 176, 0)');
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(fx, fy, 8 * unitScale, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#FFFBE0';
-          ctx.beginPath();
-          ctx.arc(fx, fy, 2.2 * unitScale, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        }
-      }
-
-      // ── 7. Action Particles (Hearts, Swept Leaves, Snow Crystals, Coins, Wool, Smoke) ──
-      for (const p of particlesRef.current) {
-        p.life -= dt;
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.rot += p.vrot * dt;
-        if (p.kind === 'leaf') {
-          p.vy += 140 * dt;
-          p.vx *= 0.97;
-        } else if (p.kind === 'snow') {
-          p.vy += 520 * dt;
-          p.vx *= 0.97;
-        } else if (p.kind === 'wool' || p.kind === 'petal') {
-          p.vy += 120 * dt;
-        }
-
-        const alpha = Math.max(0, Math.min(1, p.life / Math.min(0.45, p.maxLife)));
-        ctx.save();
-        ctx.globalAlpha = alpha;
-        ctx.translate(p.x, p.y);
-
-        if (p.kind === 'heart') {
-          const hImg = getSprite('heart.webp');
-          if (isReady(hImg)) {
-            const s = 24 * unitScale;
-            ctx.drawImage(hImg, -s / 2, -s / 2, s, s);
-          }
-        } else if (p.kind === 'leaf') {
-          ctx.rotate(p.rot);
-          const lImg = getSprite(`leaf_${p.variant % 3}.webp`);
-          if (isReady(lImg)) {
-            const s = 22 * unitScale;
-            ctx.drawImage(lImg, -s / 2, -s / 2, s, (s * lImg.naturalHeight) / lImg.naturalWidth);
-          }
-        } else if (p.kind === 'snow') {
-          ctx.rotate(p.rot);
-          ctx.strokeStyle = '#9DB2CC';
-          ctx.lineWidth = 2;
-          for (let a = 0; a < 3; a++) {
-            ctx.rotate(Math.PI / 3);
+            ctx.translate(bx, by);
+            ctx.fillStyle = bf.color;
+            ctx.strokeStyle = 'rgba(58, 47, 42, 0.65)';
+            ctx.lineWidth = 1 * unitScale;
             ctx.beginPath();
-            ctx.moveTo(-7 * unitScale, 0);
-            ctx.lineTo(7 * unitScale, 0);
-            ctx.stroke();
-          }
-        } else if (p.kind === 'coin') {
-          ctx.fillStyle = '#F6CF6A';
-          ctx.strokeStyle = '#3A2F2A';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(0, 0, 11 * unitScale, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          if (p.text) {
-            ctx.fillStyle = '#3A2F2A';
-            ctx.font = `800 ${Math.round(14 * unitScale)}px Grandstander, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.fillText(p.text, 0, -16 * unitScale);
-          }
-        } else if (p.kind === 'wool') {
-          ctx.fillStyle = '#FBF8F1';
-          ctx.strokeStyle = '#3A2F2A';
-          ctx.lineWidth = 1.8;
-          ctx.beginPath();
-          ctx.arc(0, 0, 7 * unitScale, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          if (p.text) {
-            ctx.fillStyle = '#FBF8F1';
-            ctx.beginPath();
-            ctx.roundRect(-34, -34, 68, 22, 999);
+            ctx.ellipse(-3.5 * flap * unitScale, -1 * unitScale, 4 * flap * unitScale, 3 * unitScale, -0.3, 0, Math.PI * 2);
+            ctx.ellipse(3.5 * flap * unitScale, -1 * unitScale, 4 * flap * unitScale, 3 * unitScale, 0.3, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
-            ctx.fillStyle = '#3A2F2A';
-            ctx.font = `700 12px Nunito, sans-serif`;
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            ctx.fillText(p.text, 0, -23);
+            ctx.restore();
           }
-        } else if (p.kind === 'smoke') {
-          ctx.fillStyle = 'rgba(218, 214, 206, 0.85)';
-          ctx.beginPath();
-          ctx.arc(0, 0, (6 + (1 - p.life / p.maxLife) * 8) * unitScale, 0, Math.PI * 2);
-          ctx.fill();
         }
-        ctx.restore();
-      }
-      particlesRef.current = particlesRef.current.filter((p) => p.life > 0);
 
-      // ── 8. Active Interactive Tool Cursor ──
-      if (lp.activeTool !== 'hand' && ptr.x > -100 && lp.buildAction.kind === 'none') {
-        drawToolCursor(
-          ctx,
-          lp.activeTool,
-          ptr.x,
-          ptr.y,
-          ptr.down,
-          ptr.toolAngle,
-          unitScale,
-          nowMs
-        );
+        // Wishing Shooting Star on Clear Nights
+        const star = shootingStarRef.current;
+        if (!st.paused && isNight && weather === 'sunny') {
+          if (!star.active) {
+            star.cooldown -= dt;
+            if (star.cooldown <= 0) {
+              star.active = true;
+              star.x = W * (0.22 + Math.random() * 0.42);
+              star.y = H * (0.07 + Math.random() * 0.12);
+              star.vx = 280 * unitScale;
+              star.vy = 115 * unitScale;
+              star.life = 1.35;
+              star.cooldown = 55 + Math.random() * 45;
+            }
+          } else {
+            star.life -= dt;
+            star.x += star.vx * dt;
+            star.y += star.vy * dt;
+            if (star.life <= 0) {
+              star.active = false;
+            } else {
+              const a = Math.min(1, star.life / 0.4);
+              ctx.save();
+              ctx.globalAlpha = a;
+              const grad = ctx.createLinearGradient(
+                star.x,
+                star.y,
+                star.x - star.vx * 0.22,
+                star.y - star.vy * 0.22
+              );
+              grad.addColorStop(0, '#FFFDF0');
+              grad.addColorStop(1, 'rgba(255, 248, 184, 0)');
+              ctx.strokeStyle = grad;
+              ctx.lineWidth = 2.6 * unitScale;
+              ctx.lineCap = 'round';
+              ctx.beginPath();
+              ctx.moveTo(star.x, star.y);
+              ctx.lineTo(star.x - star.vx * 0.22, star.y - star.vy * 0.22);
+              ctx.stroke();
+
+              ctx.fillStyle = '#FFFBE0';
+              ctx.beginPath();
+              ctx.arc(star.x, star.y, 3.4 * unitScale, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+        }
+
+        // ── 6. Build Mode Ghost Preview ──
+        const ptr = pointerRef.current;
+        const curBuild = lp.buildAction;
+        if (ptr.x > 0 && curBuild.kind !== 'none') {
+          if (curBuild.kind === 'place') {
+            const cat = SHOP_ITEMS.find((i) => i.id === curBuild.itemId);
+            if (cat) {
+              ctx.save();
+              ctx.globalAlpha = 0.7;
+              if (curBuild.itemId === 'waterTrough') {
+                drawWaterTrough(ctx, ptr.x, ptr.y, unitScale, 80, false, false);
+              } else if (curBuild.itemId === 'hayFeeder') {
+                drawHayFeeder(ctx, ptr.x, ptr.y, unitScale, 12, false);
+              } else if (curBuild.itemId === 'farmBell') {
+                drawFarmBell(ctx, ptr.x, ptr.y, unitScale, 0, false);
+              } else if (curBuild.itemId === 'gardenPlot') {
+                drawGardenPlot(ctx, ptr.x, ptr.y, unitScale, undefined, false, nowMs);
+              } else if (curBuild.itemId === 'vetClinic') {
+                drawVetClinic(ctx, ptr.x, ptr.y, unitScale, season, isNight, nowMs);
+              } else {
+                const img =
+                  curBuild.category === 'building'
+                    ? getHouseSprite(curBuild.itemId, season, isNight)
+                    : getSprite(cat.spriteKey);
+                if (isReady(img)) {
+                  const dw = cat.widthRatio * W;
+                  const dh = (dw * img.naturalHeight) / img.naturalWidth;
+                  ctx.drawImage(img, ptr.x - dw / 2, ptr.y - dh * 0.94, dw, dh);
+                }
+              }
+              ctx.restore();
+            }
+          } else if (curBuild.kind === 'fence' && ptr.fenceStart) {
+            ctx.save();
+            ctx.globalAlpha = 0.75;
+            drawFenceSegment(
+              ctx,
+              ptr.fenceStart.x,
+              ptr.fenceStart.y,
+              ptr.x,
+              ptr.y,
+              curBuild.style,
+              curBuild.isGate,
+              false,
+              unitScale,
+              false
+            );
+            ctx.restore();
+          }
+        }
+
+        // ── 7. Weather FX: Rain, Snow & Night Fireflies ──
+        if (!st.paused && (weather === 'rain' || weather === 'storm')) {
+          ctx.fillStyle =
+            weather === 'storm' ? 'rgba(42, 50, 84, 0.22)' : 'rgba(60, 72, 110, 0.12)';
+          ctx.fillRect(0, 0, W, H);
+          const densityScale = Math.max(0.5, W / 1200);
+          if (rainRef.current.length === 0) {
+            RAIN_LAYERS.forEach((l, L) => {
+              for (let i = 0; i < l.n * densityScale; i++) {
+                rainRef.current.push({
+                  layer: L,
+                  x: Math.random() * (W + H * RAIN_SLANT),
+                  y: Math.random() * H,
+                  len: l.len[0] + Math.random() * (l.len[1] - l.len[0]),
+                  v: l.v[0] + Math.random() * (l.v[1] - l.v[0]),
+                });
+              }
+            });
+          }
+          ctx.lineCap = 'round';
+          RAIN_LAYERS.forEach((l, L) => {
+            ctx.strokeStyle = `rgba(225, 236, 245, ${l.a})`;
+            ctx.lineWidth = l.w;
+            ctx.beginPath();
+            for (const d of rainRef.current) {
+              if (d.layer !== L) continue;
+              d.y += d.v * dt;
+              d.x -= d.v * dt * RAIN_SLANT;
+              if (d.y - d.len > H || d.x < -20) {
+                if (L > 0 && splashesRef.current.length < 55 && Math.random() < 0.45) {
+                  splashesRef.current.push({
+                    x: d.x,
+                    y: H * (0.35 + Math.random() * 0.6),
+                    t: 0,
+                  });
+                }
+                d.x = Math.random() * (W + H * RAIN_SLANT);
+                d.y = -Math.random() * 40;
+              }
+              ctx.moveTo(d.x, d.y);
+              ctx.lineTo(d.x + d.len * RAIN_SLANT, d.y - d.len);
+            }
+            ctx.stroke();
+          });
+          ctx.lineWidth = 0.85;
+          for (const sp of splashesRef.current) {
+            sp.t += dt;
+            const k = sp.t / 0.35;
+            ctx.strokeStyle = `rgba(225, 236, 245, ${0.55 * (1 - k)})`;
+            ctx.beginPath();
+            ctx.ellipse(sp.x, sp.y, 1 + k * 5, 0.5 + k * 1.6, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          splashesRef.current = splashesRef.current.filter((s) => s.t < 0.35);
+        } else {
+          rainRef.current = [];
+          splashesRef.current = [];
+        }
+
+        if (!st.paused && weather === 'snow') {
+          const densityScale = Math.max(0.5, W / 1200);
+          if (snowRef.current.length === 0) {
+            SNOW_LAYERS.forEach((l, L) => {
+              for (let i = 0; i < l.n * densityScale; i++) {
+                snowRef.current.push({
+                  layer: L,
+                  x: Math.random() * (W + 40) - 20,
+                  y: Math.random() * H,
+                  r: l.r[0] + Math.random() * (l.r[1] - l.r[0]),
+                  v: l.v[0] + Math.random() * (l.v[1] - l.v[0]),
+                  ph: Math.random() * Math.PI * 2,
+                });
+              }
+            });
+          }
+          SNOW_LAYERS.forEach((l, L) => {
+            ctx.fillStyle = `rgba(255, 255, 255, ${l.a})`;
+            ctx.strokeStyle = `rgba(120, 140, 170, ${l.a * 0.42})`;
+            ctx.lineWidth = 0.8;
+            ctx.beginPath();
+            for (const f of snowRef.current) {
+              if (f.layer !== L) continue;
+              f.ph += dt * 1.3;
+              f.y += f.v * dt;
+              f.x += (Math.sin(f.ph) * 9 - 6) * dt;
+              if (f.y - f.r > H || f.x < -12) {
+                f.x = Math.random() * (W + 40) - 20;
+                f.y = -6;
+              }
+              ctx.moveTo(f.x + f.r, f.y);
+              ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+            }
+            ctx.fill();
+            ctx.stroke();
+          });
+        } else {
+          snowRef.current = [];
+        }
+
+        // Night Fireflies
+        if (isNight && weather !== 'rain' && weather !== 'storm' && weather !== 'snow') {
+          for (const ff of firefliesRef.current) {
+            if (!st.paused) {
+              ff.ph += dt * ff.sp;
+              ff.x += Math.sin(ff.ph * 0.7) * 0.004 * dt;
+              ff.y += Math.cos(ff.ph * 0.9) * 0.004 * dt;
+            }
+            const glowAlpha = 0.2 + 0.8 * (0.5 + 0.5 * Math.sin(ff.ph * 1.8));
+            const fx = ff.x * W;
+            const fy = ff.y * H;
+            ctx.save();
+            ctx.globalAlpha = glowAlpha * nightFactor;
+            const g = ctx.createRadialGradient(fx, fy, 0, fx, fy, 8 * unitScale);
+            g.addColorStop(0, '#FFF8B8');
+            g.addColorStop(1, 'rgba(248, 243, 176, 0)');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(fx, fy, 8 * unitScale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#FFFBE0';
+            ctx.beginPath();
+            ctx.arc(fx, fy, 2.2 * unitScale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+
+        // ── 8. Action Particles ──
+        for (const p of particlesRef.current) {
+          p.life -= dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.rot += p.vrot * dt;
+          if (p.kind === 'leaf') {
+            p.vy += 140 * dt;
+            p.vx *= 0.97;
+          } else if (p.kind === 'snow' || p.kind === 'drop') {
+            p.vy += 480 * dt;
+            p.vx *= 0.97;
+          } else if (p.kind === 'wool' || p.kind === 'petal') {
+            p.vy += 90 * dt;
+          }
+
+          const alpha = Math.max(0, Math.min(1, p.life / Math.min(0.45, p.maxLife)));
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.translate(p.x, p.y);
+
+          if (p.kind === 'heart') {
+            const hImg = getSprite('heart.webp');
+            if (isReady(hImg)) {
+              const s = 24 * unitScale;
+              ctx.drawImage(hImg, -s / 2, -s / 2, s, s);
+            }
+          } else if (p.kind === 'leaf') {
+            ctx.rotate(p.rot);
+            const lImg = getSprite(`leaf_${p.variant % 3}.webp`);
+            if (isReady(lImg)) {
+              const s = 22 * unitScale;
+              ctx.drawImage(lImg, -s / 2, -s / 2, s, (s * lImg.naturalHeight) / lImg.naturalWidth);
+            }
+          } else if (p.kind === 'snow') {
+            ctx.rotate(p.rot);
+            ctx.strokeStyle = '#9DB2CC';
+            ctx.lineWidth = 2;
+            for (let a = 0; a < 3; a++) {
+              ctx.rotate(Math.PI / 3);
+              ctx.beginPath();
+              ctx.moveTo(-7 * unitScale, 0);
+              ctx.lineTo(7 * unitScale, 0);
+              ctx.stroke();
+            }
+          } else if (p.kind === 'drop') {
+            ctx.fillStyle = '#90C4EA';
+            ctx.strokeStyle = '#3A2F2A';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 3.8 * unitScale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else if (p.kind === 'petal') {
+            ctx.rotate(p.rot);
+            ctx.fillStyle = p.color ?? '#F5A9C0';
+            ctx.strokeStyle = '#3A2F2A';
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, 5.5 * unitScale, 3.2 * unitScale, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          } else if (p.kind === 'ring') {
+            const prog = 1 - p.life / p.maxLife;
+            ctx.strokeStyle = '#F6CF6A';
+            ctx.lineWidth = 2.2 * unitScale;
+            ctx.beginPath();
+            ctx.arc(0, 0, (10 + prog * 46) * unitScale, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (p.kind === 'coin') {
+            ctx.fillStyle = '#F6CF6A';
+            ctx.strokeStyle = '#3A2F2A';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, 0, 11 * unitScale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            if (p.text) {
+              ctx.fillStyle = '#3A2F2A';
+              ctx.font = `800 ${Math.round(14 * unitScale)}px Grandstander, sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.fillText(p.text, 0, -16 * unitScale);
+            }
+          } else if (p.kind === 'wool') {
+            ctx.fillStyle = '#FBF8F1';
+            ctx.strokeStyle = '#3A2F2A';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(0, 0, 7 * unitScale, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            if (p.text) {
+              ctx.fillStyle = '#FBF8F1';
+              ctx.beginPath();
+              ctx.roundRect(-34, -34, 68, 22, 999);
+              ctx.fill();
+              ctx.stroke();
+              ctx.fillStyle = '#3A2F2A';
+              ctx.font = `700 12px Nunito, sans-serif`;
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(p.text, 0, -23);
+            }
+          } else if (p.kind === 'smoke') {
+            ctx.fillStyle = 'rgba(218, 214, 206, 0.85)';
+            ctx.beginPath();
+            ctx.arc(0, 0, (6 + (1 - p.life / p.maxLife) * 8) * unitScale, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+        particlesRef.current = particlesRef.current.filter((p) => p.life > 0);
+
+        // ── 9. Active Interactive Tool Cursor (or Auto-Sweep Shovel/Broom while holding LMB on obstacle!) ──
+        const autoTool =
+          ptr.down && ptr.autoSweepKind
+            ? ptr.autoSweepKind === 'snow'
+              ? 'shovel'
+              : 'broom'
+            : lp.activeTool !== 'hand'
+            ? lp.activeTool
+            : null;
+
+        if (autoTool && ptr.x > -100 && lp.buildAction.kind === 'none') {
+          drawToolCursor(
+            ctx,
+            autoTool,
+            ptr.x,
+            ptr.y,
+            ptr.down,
+            ptr.toolAngle,
+            unitScale,
+            nowMs
+          );
+        }
       }
-      } // end if (drawForegroundFx)
 
       scheduleNextFrame(targetIntervalMs);
     };
 
     rafId = requestAnimationFrame(renderFrame);
 
-    // ── Pointer & Tool Interactions ──
+    // ── Obstacle Clearing Helper (Hold LMB + Move over Snow / Leaves / Puddles!) ──
+    const sweepObstaclesAt = (
+      x: number,
+      y: number,
+      dx: number,
+      dy: number,
+      W: number,
+      H: number,
+      allowedKinds: Array< 'leaves' | 'snow' | 'puddle' >
+    ): boolean => {
+      const st = stateRef.current;
+      const lp = livePropsRef.current;
+      const moved = Math.max(2, Math.hypot(dx, dy));
+      const reach = Math.max(42, W * 0.052);
+      let changed = false;
+
+      for (const p of st.piles) {
+        if (!allowedKinds.includes(p.kind)) continue;
+        const cx = p.x * W;
+        const cy = p.y * H;
+        if (Math.hypot(cx - x, (cy - y) * 1.3) > reach) continue;
+
+        pointerRef.current.autoSweepKind = p.kind;
+        p.amount -= moved * 0.0075;
+        changed = true;
+
+        if (p.kind === 'snow') farmSound.crunch();
+        else if (p.kind === 'puddle') farmSound.splash();
+        else farmSound.sweep();
+
+        for (let k = 0; k < 2; k++) {
+          if (p.kind === 'leaves') {
+            spawnParticle({
+              kind: 'leaf',
+              x: cx + (Math.random() - 0.5) * 26,
+              y: cy - 6,
+              vx: dx * 8 + (Math.random() - 0.5) * 70,
+              vy: dy * 8 - 45 - Math.random() * 55,
+              rot: Math.random() * 6,
+              vrot: (Math.random() - 0.5) * 10,
+              life: 1.15,
+              variant: Math.floor(Math.random() * 3),
+            });
+          } else if (p.kind === 'puddle') {
+            spawnParticle({
+              kind: 'drop',
+              x: cx + (Math.random() - 0.5) * 24,
+              y: cy - 4,
+              vx: dx * 6 + (Math.random() - 0.5) * 95,
+              vy: -130 - Math.random() * 90,
+              rot: 0,
+              vrot: 0,
+              life: 0.75,
+              variant: k,
+            });
+          } else {
+            const side = cx < W / 2 ? -1 : 1;
+            spawnParticle({
+              kind: 'snow',
+              x: cx,
+              y: cy - 8,
+              vx: side * (160 + Math.random() * 150),
+              vy: -200 - Math.random() * 110,
+              rot: 0,
+              vrot: (Math.random() - 0.5) * 7,
+              life: 1.2,
+              variant: k,
+            });
+          }
+        }
+
+        if (p.amount <= 0.03) {
+          p.amount = 0;
+          // Any nearby waiting sheep hops with joy when its path clears!
+          for (const sh of st.sheep) {
+            if (Math.hypot(sh.x - p.x, sh.y - p.y) < 0.1) {
+              sh.hopTimer = 0.52;
+              sh.moodBubble = '♥';
+              sh.moodBubbleTimer = 2.2;
+            }
+          }
+
+          if (p.hasHiddenCoin) {
+            st.coins += 2;
+            farmSound.coin();
+            spawnParticle({
+              kind: 'coin',
+              x: cx,
+              y: cy - 12,
+              vx: 0,
+              vy: -45,
+              rot: 0,
+              vrot: 0,
+              life: 1.35,
+              variant: 0,
+              text: '+2',
+            });
+          } else if (Math.random() < 0.42) {
+            // Chance to uncover rare seasonal flower beneath cleared pile!
+            const rareFlower: CollectibleFlowerId =
+              p.kind === 'snow'
+                ? 'frost_snowdrop'
+                : p.kind === 'leaves'
+                ? 'autumn_crocus'
+                : 'dewdrop_bluebell';
+            spawnWildFlower(st, rareFlower, p.x, p.y);
+          }
+        }
+      }
+
+      if (changed) {
+        st.piles = st.piles.filter((p) => p.amount > 0);
+        lp.onStateMutated();
+      }
+      return changed;
+    };
+
     const applyDragTool = (x: number, y: number, dx: number, dy: number) => {
       const st = stateRef.current;
       const lp = livePropsRef.current;
@@ -1136,11 +1656,14 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         const nx = x / W;
         const ny = y / H;
         const last = pointerRef.current.lastPathPt;
-        if (!last || Math.hypot(nx - last.x, ny - last.y) > 0.014) {
-          // Deduplicate overlapping path dots & cap at 800 points for constant memory
-          if (!st.paths.some((pt) => Math.hypot(pt.x - nx, pt.y - ny) < 0.009)) {
-            if (st.paths.length >= 800) st.paths.shift();
-            st.paths.push({ x: nx, y: ny, r: 0.014 });
+        if (!last || Math.hypot(nx - last.x, ny - last.y) > 0.012) {
+          if (
+            !st.paths.some(
+              (pt) => (pt.style ?? 'sand') === curBuild.style && Math.hypot(pt.x - nx, pt.y - ny) < 0.008
+            )
+          ) {
+            if (st.paths.length >= 900) st.paths.shift();
+            st.paths.push({ x: nx, y: ny, r: 0.014, style: curBuild.style });
           }
           pointerRef.current.lastPathPt = { x: nx, y: ny };
           lp.onStateMutated();
@@ -1148,73 +1671,13 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         return;
       }
 
-      if (curTool === 'broom' || curTool === 'shovel') {
-        const wantKind = curTool === 'broom' ? 'leaves' : 'snow';
-        const reach = Math.max(38, W * 0.05);
-        let changed = false;
-        for (const p of st.piles) {
-          if (p.kind !== wantKind) continue;
-          const cx = p.x * W;
-          const cy = p.y * H;
-          if (Math.hypot(cx - x, (cy - y) * 1.3) > reach) continue;
-          p.amount -= moved * 0.0065;
-          changed = true;
-          if (curTool === 'broom') farmSound.sweep();
-          else farmSound.crunch();
-
-          for (let k = 0; k < 2; k++) {
-            if (curTool === 'broom') {
-              spawnParticle({
-                kind: 'leaf',
-                x: cx + (Math.random() - 0.5) * 26,
-                y: cy - 6,
-                vx: dx * 8 + (Math.random() - 0.5) * 70,
-                vy: dy * 8 - 45 - Math.random() * 55,
-                rot: Math.random() * 6,
-                vrot: (Math.random() - 0.5) * 10,
-                life: 1.15,
-                variant: Math.floor(Math.random() * 3),
-              });
-            } else {
-              const side = cx < W / 2 ? -1 : 1;
-              spawnParticle({
-                kind: 'snow',
-                x: cx,
-                y: cy - 8,
-                vx: side * (160 + Math.random() * 150),
-                vy: -200 - Math.random() * 110,
-                rot: 0,
-                vrot: (Math.random() - 0.5) * 7,
-                life: 1.25,
-                variant: k,
-              });
-            }
-          }
-
-          if (p.amount <= 0.02) {
-            p.amount = 0;
-            if (p.hasHiddenCoin) {
-              st.coins += 1;
-              farmSound.coin();
-              spawnParticle({
-                kind: 'coin',
-                x: cx,
-                y: cy - 12,
-                vx: 0,
-                vy: -45,
-                rot: 0,
-                vrot: 0,
-                life: 1.35,
-                variant: 0,
-                text: '+1',
-              });
-            }
-          }
-        }
-        if (changed) {
-          st.piles = st.piles.filter((p) => p.amount > 0);
-          lp.onStateMutated();
-        }
+      if (curTool === 'broom') {
+        sweepObstaclesAt(x, y, dx, dy, W, H, ['leaves', 'puddle']);
+      } else if (curTool === 'shovel') {
+        sweepObstaclesAt(x, y, dx, dy, W, H, ['snow']);
+      } else if (curTool === 'hand') {
+        // Hold LMB + move directly sweeps away snow, leaves, and puddles without needing to switch tools!
+        sweepObstaclesAt(x, y, dx, dy, W, H, ['snow', 'leaves', 'puddle']);
       } else if (curTool === 'scythe') {
         const reach = Math.max(36, W * 0.045);
         let mowed = 0;
@@ -1245,7 +1708,10 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       const now = performance.now();
       lastInteractionMs = now;
       const lp = livePropsRef.current;
+      const st = stateRef.current;
       const rect = canvas.getBoundingClientRect();
+      const W = rect.width;
+      const H = rect.height;
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       const ptr = pointerRef.current;
@@ -1255,26 +1721,84 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       ptr.y = y;
       ptr.toolAngle += (Math.max(-0.48, Math.min(0.48, dx * 0.028)) - ptr.toolAngle) * 0.3;
 
+      // Hand Treat Tool: lure nearby sheep curiously toward your cursor!
+      if (lp.activeTool === 'treat' && lp.buildAction.kind === 'none' && W > 10) {
+        const nx = x / W;
+        const ny = y / H;
+        for (const sh of st.sheep) {
+          const d = Math.hypot(sh.x - nx, sh.y - ny);
+          if (d < 0.2 && d > 0.035 && sh.activity !== 'sleep') {
+            sh.tx = nx;
+            sh.ty = ny;
+            sh.dir = nx >= sh.x ? 1 : -1;
+            if (sh.activity === 'idle' || sh.activity === 'graze') {
+              sh.activity = 'walk';
+              sh.stateTimer = 2.5;
+            }
+          }
+        }
+      }
+
+      // Lift & Carry Sheep or Melissa Cat with tactile dangling-paws inertia!
+      if (ptr.carriedAnimal && ptr.down) {
+        const distFromDown = Math.hypot(x - ptr.downStartX, y - ptr.downStartY);
+        if (!ptr.carriedAnimal.active && distFromDown > 7) {
+          ptr.carriedAnimal.active = true;
+          lp.onSelectSheep(null);
+        }
+        if (ptr.carriedAnimal.active) {
+          ptr.carriedAnimal.tilt = Math.max(-0.38, Math.min(0.38, ptr.carriedAnimal.tilt + dx * 0.012));
+          let nx = Math.min(0.84, Math.max(0.16, x / W));
+          let ny = Math.min(0.92, Math.max(0.26, (y + 16) / H));
+
+          // Keep outside deep pond water
+          if (isInsidePond(nx, ny, st.pond, 0.96)) {
+            const ang = Math.atan2(ny - st.pond.y, nx - st.pond.x);
+            nx = st.pond.x + Math.cos(ang) * st.pond.rx * 1.02;
+            ny = st.pond.y + Math.sin(ang) * st.pond.ry * 1.02;
+          }
+
+          if (ptr.carriedAnimal.kind === 'sheep') {
+            const sh = st.sheep.find((s) => s.id === ptr.carriedAnimal?.id);
+            if (sh) {
+              if (Math.abs(dx) > 0.8) sh.dir = dx > 0 ? 1 : -1;
+              sh.x = nx;
+              sh.y = ny;
+              sh.tx = nx;
+              sh.ty = ny;
+            }
+          } else if (st.cat) {
+            if (Math.abs(dx) > 0.8) st.cat.dir = dx > 0 ? 1 : -1;
+            st.cat.x = nx;
+            st.cat.y = ny;
+            st.cat.tx = nx;
+            st.cat.ty = ny;
+          }
+          return;
+        }
+      }
+
       if (ptr.draggingObjId && ptr.down) {
-        const obj = stateRef.current.objects.find((o) => o.id === ptr.draggingObjId);
+        const obj = st.objects.find((o) => o.id === ptr.draggingObjId);
         if (obj) {
-          obj.x = Math.min(0.95, Math.max(0.05, x / rect.width));
-          obj.y = Math.min(0.95, Math.max(0.22, y / rect.height));
+          obj.x = Math.min(0.95, Math.max(0.05, x / W));
+          obj.y = Math.min(0.95, Math.max(0.22, y / H));
           lp.onStateMutated();
         }
         return;
       }
 
-      if (ptr.down) {
+      if (ptr.down && !ptr.carriedAnimal) {
         applyDragTool(x, y, dx, dy);
       }
 
-      // Throttle hover entity hit-testing to 30 Hz so mouse movement consumes ~0% CPU
       if (now - lastHoverHitMs < 32) return;
       lastHoverHitMs = now;
 
-      const { hitSheep, hitObj, hitGateId } = hitTestEntities(x, y, rect.width, rect.height);
+      const { hitSheep, hitCat, hitWildFlower, hitObj, hitGateId } = hitTestEntities(x, y, W, H);
       ptr.hoveredSheepId = hitSheep?.id ?? null;
+      ptr.hoveredCat = hitCat;
+      ptr.hoveredFlowerId = hitWildFlower?.id ?? null;
       ptr.hoveredObjId = hitObj?.id ?? null;
       ptr.hoveredGateId = hitGateId;
 
@@ -1283,11 +1807,17 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         const overUi = !!domEl?.closest(
           '.wd-edge-dock, .wd-sheep-card, .wd-floating-win, .wd-build-bar, .wd-hang-star, .wd-mac-menubar, .wd-cloud-popover'
         );
+        const nearPile = st.piles.some(
+          (p) => Math.hypot(p.x * W - x, (p.y * H - y) * 1.3) <= Math.max(42, W * 0.052)
+        );
         const interactive =
           overUi ||
           lp.activeTool !== 'hand' ||
           lp.buildAction.kind !== 'none' ||
           !!hitSheep ||
+          hitCat ||
+          !!hitWildFlower ||
+          nearPile ||
           !!hitObj ||
           !!hitGateId;
         lp.onHoverInteractiveChange(interactive);
@@ -1307,10 +1837,36 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       const H = rect.height;
       const st = stateRef.current;
       const ptr = pointerRef.current;
+
       ptr.down = true;
+      ptr.downStartX = x;
+      ptr.downStartY = y;
       ptr.x = x;
       ptr.y = y;
       ptr.lastPathPt = null;
+      ptr.autoSweepKind = null;
+
+      // Click active shooting star for a wish!
+      const star = shootingStarRef.current;
+      if (star.active && Math.hypot(x - star.x, y - star.y) < 55) {
+        star.active = false;
+        lp.onShootingStarWish();
+        spawnWildFlower(st, 'starlight_edelweiss', x / W, Math.max(0.35, y / H + 0.25));
+        for (let i = 0; i < 5; i++) {
+          spawnParticle({
+            kind: 'coin',
+            x: star.x + (i - 2) * 12,
+            y: star.y,
+            vx: (i - 2) * 28,
+            vy: -40,
+            rot: 0,
+            vrot: 0,
+            life: 1.1,
+            variant: i,
+          });
+        }
+        return;
+      }
 
       // Build Mode handling
       if (curBuild.kind === 'place') {
@@ -1328,6 +1884,14 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             x: Math.min(0.95, Math.max(0.05, x / W)),
             y: Math.min(0.95, Math.max(0.22, y / H)),
             supply: cat.id === 'waterTrough' ? 90 : cat.id === 'hayFeeder' ? 12 : undefined,
+            gardenSlots:
+              cat.id === 'gardenPlot'
+                ? [
+                    { flowerId: null, growth: 0, watered: false },
+                    { flowerId: null, growth: 0, watered: false },
+                    { flowerId: null, growth: 0, watered: false },
+                  ]
+                : undefined,
             animUntil: performance.now() + 700,
           });
           farmSound.chime();
@@ -1342,7 +1906,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       }
 
       if (curBuild.kind === 'path') {
-        st.paths.push({ x: x / W, y: y / H, r: 0.014 });
+        st.paths.push({ x: x / W, y: y / H, r: 0.014, style: curBuild.style });
         ptr.lastPathPt = { x: x / W, y: y / H };
         lp.onStateMutated();
         return;
@@ -1370,7 +1934,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           lp.onStateMutated();
           return;
         }
-        // Erase nearest fence or path point
         const nx = x / W;
         const ny = y / H;
         const fenceIdx = st.fences.findIndex(
@@ -1382,12 +1945,12 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           return;
         }
         const beforePaths = st.paths.length;
-        st.paths = st.paths.filter((pt) => Math.hypot(pt.x - nx, pt.y - ny) > 0.032);
+        st.paths = st.paths.filter((pt) => Math.hypot(pt.x - nx, pt.y - ny) > 0.035);
         if (st.paths.length !== beforePaths) lp.onStateMutated();
         return;
       }
 
-      // Active tool single click
+      // Active tools
       if (curTool === 'shears') {
         const { hitSheep } = hitTestEntities(x, y, W, H);
         if (hitSheep && hitSheep.ageYears >= 1 && hitSheep.wool >= 50) {
@@ -1408,31 +1971,77 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         return;
       }
 
+      if (curTool === 'treat') {
+        const { hitSheep } = hitTestEntities(x, y, W, H);
+        const nearSheep =
+          hitSheep ??
+          st.sheep.find((s) => Math.hypot(s.x * W - x, s.y * H - y) < 62);
+        if (nearSheep) {
+          lp.onHandFeedSheep(nearSheep.id);
+          for (let i = 0; i < 3; i++) {
+            spawnParticle({
+              kind: 'heart',
+              x: nearSheep.x * W + (i - 1) * 14,
+              y: nearSheep.y * H - 40,
+              vx: (i - 1) * 20,
+              vy: -55,
+              rot: 0,
+              vrot: 0,
+              life: 1.2,
+              variant: i,
+            });
+          }
+        }
+        return;
+      }
+
       if (curTool !== 'hand') {
         applyDragTool(x, y, 4, 4);
         return;
       }
 
-      // Hand pointer mode: Sheep, Gate, or Building
-      const { hitSheep, hitObj, hitGateId } = hitTestEntities(x, y, W, H);
-      if (hitSheep) {
-        if (lp.selectedSheepId === hitSheep.id) {
-          // Second click pets the sheep! (matches WoollyDesk guide: "Click a sheep to meet it. Click again to pet it.")
-          lp.onPetSheep(hitSheep.id);
+      // Hand mode: Wild Flower, Cat (Melissa), Sheep, Gate, Building, Obstacle, or Pond Ripple!
+      const { hitSheep, hitCat, hitWildFlower, hitObj, hitGateId } = hitTestEntities(x, y, W, H);
+
+      if (hitWildFlower) {
+        st.wildFlowers = (st.wildFlowers ?? []).filter((w) => w.id !== hitWildFlower.id);
+        lp.onCollectWildFlower(hitWildFlower.flowerId);
+        for (let i = 0; i < 6; i++) {
+          const ang = (i / 6) * Math.PI * 2;
           spawnParticle({
-            kind: 'heart',
-            x: hitSheep.x * W,
-            y: hitSheep.y * H - 45,
-            vx: (Math.random() - 0.5) * 18,
-            vy: -52,
-            rot: 0,
-            vrot: 0,
-            life: 1.25,
-            variant: 0,
+            kind: 'petal',
+            x: hitWildFlower.x * W,
+            y: hitWildFlower.y * H - 14,
+            vx: Math.cos(ang) * 55,
+            vy: Math.sin(ang) * 45 - 40,
+            rot: ang,
+            vrot: 5,
+            life: 1.0,
+            variant: i,
           });
-        } else {
-          lp.onSelectSheep(hitSheep.id, { x: hitSheep.x * W, y: hitSheep.y * H });
         }
+        return;
+      }
+
+      if (hitCat && st.cat) {
+        // Prepare for either short-click pet OR drag-to-carry Melissa!
+        ptr.carriedAnimal = {
+          kind: 'cat',
+          id: st.cat.id,
+          active: false,
+          tilt: 0,
+        };
+        return;
+      }
+
+      if (hitSheep) {
+        // Prepare for either short-click inspect/pet OR drag-to-carry Sheep!
+        ptr.carriedAnimal = {
+          kind: 'sheep',
+          id: hitSheep.id,
+          active: false,
+          tilt: 0,
+        };
         return;
       }
 
@@ -1449,9 +2058,37 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       }
 
       if (hitObj) {
-        hitObj.animUntil = performance.now() + 700;
-        // Micro-animation particles matching home.html!
-        if (hitObj.itemId === 'tradingPost') {
+        hitObj.animUntil =
+          performance.now() + (hitObj.itemId === 'farmBell' ? 1100 : 700);
+        if (hitObj.itemId === 'farmBell') {
+          for (let r = 0; r < 2; r++) {
+            spawnParticle({
+              kind: 'ring',
+              x: hitObj.x * W + 10,
+              y: hitObj.y * H - 44,
+              vx: 0,
+              vy: 0,
+              rot: 0,
+              vrot: 0,
+              life: 0.85 + r * 0.25,
+              variant: r,
+            });
+          }
+        } else if (hitObj.itemId === 'vetClinic') {
+          for (let i = 0; i < 3; i++) {
+            spawnParticle({
+              kind: 'heart',
+              x: hitObj.x * W + (i - 1) * 18,
+              y: hitObj.y * H - 52,
+              vx: (i - 1) * 18,
+              vy: -48,
+              rot: 0,
+              vrot: 0,
+              life: 1.25,
+              variant: i,
+            });
+          }
+        } else if (hitObj.itemId === 'tradingPost') {
           farmSound.coin();
           for (let i = 0; i < 4; i++) {
             spawnParticle({
@@ -1499,33 +2136,136 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               variant: i,
             });
           }
-        } else {
-          farmSound.chime();
         }
         lp.onClickObject(hitObj, x, y);
+        return;
       }
+
+      // Clicking pond water spawns gentle ripples!
+      if (isInsidePond(x / W, y / H, st.pond, 0.96)) {
+        pondRipplesRef.current.push({ x, y, age: 0 });
+        farmSound.splash();
+        return;
+      }
+
+      // Otherwise check if starting a hold-LMB sweep right over an obstacle
+      sweepObstaclesAt(x, y, 4, 4, W, H, ['snow', 'leaves', 'puddle']);
     };
 
     const onPointerUp = (e: PointerEvent) => {
       const ptr = pointerRef.current;
       const lp = livePropsRef.current;
+      const st = stateRef.current;
+      const rect = canvas.getBoundingClientRect();
+      const W = rect.width;
+      const H = rect.height;
+
+      // Finish Carry or Click on Sheep / Melissa Cat!
+      if (ptr.carriedAnimal) {
+        const ca = ptr.carriedAnimal;
+        ptr.carriedAnimal = null;
+
+        if (ca.active) {
+          // Soft bouncy landing after carrying!
+          if (ca.kind === 'sheep') {
+            const sh = st.sheep.find((s) => s.id === ca.id);
+            if (sh) {
+              sh.hopTimer = 0.48;
+              sh.activity = 'happy';
+              sh.stateTimer = 1.6;
+              sh.happiness = Math.min(100, sh.happiness + 5);
+              sh.moodBubble = '♥';
+              sh.moodBubbleTimer = 2.2;
+              farmSound.bleat(sh.ageYears < 1);
+              spawnParticle({
+                kind: 'heart',
+                x: sh.x * W,
+                y: sh.y * H - 42,
+                vx: 0,
+                vy: -45,
+                rot: 0,
+                vrot: 0,
+                life: 1.1,
+                variant: 0,
+              });
+            }
+          } else if (st.cat) {
+            st.cat.hopTimer = 0.45;
+            st.cat.pose = 'blep';
+            st.cat.stateTimer = 3.5;
+            st.cat.moodBubble = '♥';
+            st.cat.moodBubbleTimer = 2.2;
+            farmSound.purrMeow();
+            spawnParticle({
+              kind: 'heart',
+              x: st.cat.x * W,
+              y: st.cat.y * H - 35,
+              vx: 0,
+              vy: -45,
+              rot: 0,
+              vrot: 0,
+              life: 1.1,
+              variant: 0,
+            });
+          }
+          lp.onStateMutated();
+        } else {
+          // Short tap (< 7px movement) -> inspect / pet!
+          if (ca.kind === 'sheep') {
+            const sh = st.sheep.find((s) => s.id === ca.id);
+            if (sh) {
+              if (lp.selectedSheepId === sh.id) {
+                lp.onPetSheep(sh.id);
+                spawnParticle({
+                  kind: 'heart',
+                  x: sh.x * W,
+                  y: sh.y * H - 45,
+                  vx: (Math.random() - 0.5) * 18,
+                  vy: -52,
+                  rot: 0,
+                  vrot: 0,
+                  life: 1.25,
+                  variant: 0,
+                });
+              } else {
+                lp.onSelectSheep(sh.id, { x: sh.x * W, y: sh.y * H });
+              }
+            }
+          } else if (st.cat) {
+            lp.onPetCat();
+            for (let i = 0; i < 2; i++) {
+              spawnParticle({
+                kind: 'heart',
+                x: st.cat.x * W + (i - 0.5) * 14,
+                y: st.cat.y * H - 36,
+                vx: (i - 0.5) * 18,
+                vy: -48,
+                rot: 0,
+                vrot: 0,
+                life: 1.2,
+                variant: i,
+              });
+            }
+          }
+        }
+      }
+
       const curBuild = lp.buildAction;
       if (curBuild.kind === 'fence' && ptr.fenceStart) {
-        const rect = canvas.getBoundingClientRect();
         const x = e.clientX - rect.left;
         const y = e.clientY - rect.top;
         const distPx = Math.hypot(x - ptr.fenceStart.x, y - ptr.fenceStart.y);
         if (distPx > 18) {
-          if (stateRef.current.fences.length >= 250) {
-            stateRef.current.fences.shift();
+          if (st.fences.length >= 250) {
+            st.fences.shift();
           }
-          stateRef.current.fences.push({
+          st.fences.push({
             id: uid('fence'),
             style: curBuild.style,
-            x1: ptr.fenceStart.x / rect.width,
-            y1: ptr.fenceStart.y / rect.height,
-            x2: x / rect.width,
-            y2: y / rect.height,
+            x1: ptr.fenceStart.x / W,
+            y1: ptr.fenceStart.y / H,
+            x2: x / W,
+            y2: y / H,
             isGate: curBuild.isGate,
             gateOpen: false,
           });
@@ -1533,10 +2273,12 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           lp.onStateMutated();
         }
       }
+
       ptr.down = false;
       ptr.fenceStart = null;
       ptr.draggingObjId = null;
       ptr.lastPathPt = null;
+      ptr.autoSweepKind = null;
     };
 
     window.addEventListener('pointermove', onPointerMove, { passive: true });

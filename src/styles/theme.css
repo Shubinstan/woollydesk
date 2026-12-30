@@ -433,12 +433,12 @@ input[type="search"] {
   background: var(--lamp);
 }
 
-/* 7 Tabs strip */
+/* 8 Tabs strip */
 .wd-tabs-bar {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 4px;
-  padding: 7px 10px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 3px;
+  padding: 7px 9px;
   background: var(--paper);
   border-bottom: 1.8px solid rgba(58, 47, 42, 0.16);
   flex-shrink: 0;

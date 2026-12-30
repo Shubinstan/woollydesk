@@ -1,5 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { SHEEP_SHOP_PRICES, SHOP_ITEMS, SWEATER_CATALOG } from '../data/catalog';
+import {
+  ACCESSORY_CATALOG,
+  COLLECTIBLE_FLOWERS,
+  SHEEP_SHOP_PRICES,
+  SHOP_ITEMS,
+  SWEATER_CATALOG,
+} from '../data/catalog';
 import { TranslationDict } from '../i18n/translations';
 import {
   getMaxHayStorage,
@@ -10,10 +16,12 @@ import {
 import {
   BuildModeAction,
   FarmState,
+  SheepAccessory,
   SheepColor,
   ShopTabId,
   SweaterColor,
 } from '../types/farm';
+import { ItemPreviewThumb } from './ItemPreviewThumb';
 
 interface ShopFarmWindowProps {
   state: FarmState;
@@ -25,11 +33,17 @@ interface ShopFarmWindowProps {
   onSellWool: (kind: 'light' | 'dark' | 'all') => void;
   onBuyHay: () => void;
   onBuyTreat: () => void;
+  onBuySeedPacket: () => void;
+  onPlantGardenSlot: (plotId: string, slotIdx: number) => void;
+  onWaterGardenSlot: (plotId: string, slotIdx: number) => void;
+  onHarvestGardenSlot: (plotId: string, slotIdx: number) => void;
   onAdoptSheep: (color: SheepColor) => void;
-  onBuySweater: (color: SweaterColor) => void;
+  onBuySweater: (color: SweaterColor, useWool: boolean) => void;
+  onUnlockAccessory: (acc: SheepAccessory, useWool: boolean) => void;
   onBuyStars: (ukrainian: boolean) => void;
   onStartBuild: (action: BuildModeAction) => void;
   onFocusSheep: (sheepId: string) => void;
+  onPetCat: () => void;
   onUiHover: (hover: boolean) => void;
 }
 
@@ -43,14 +57,20 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
   onSellWool,
   onBuyHay,
   onBuyTreat,
+  onBuySeedPacket,
+  onPlantGardenSlot,
+  onWaterGardenSlot,
+  onHarvestGardenSlot,
   onAdoptSheep,
   onBuySweater,
+  onUnlockAccessory,
   onBuyStars,
   onStartBuild,
   onFocusSheep,
+  onPetCat,
   onUiHover,
 }) => {
-  const [pos, setPos] = useState({ x: 90, y: 64 });
+  const [pos, setPos] = useState({ x: 84, y: 58 });
   const winRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ dragging: boolean; ox: number; oy: number }>({
     dragging: false,
@@ -58,7 +78,6 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
     oy: 0,
   });
 
-  // Close window when clicking anywhere outside of it!
   useEffect(() => {
     if (standalone) return;
     const handleOutside = (e: PointerEvent) => {
@@ -91,6 +110,7 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
 
   const tabs: Array<{ id: ShopTabId; label: string }> = [
     { id: 'farm', label: t.tabFarm },
+    { id: 'garden', label: t.tabGarden },
     { id: 'trade', label: t.tabTrade },
     { id: 'buildings', label: t.tabBuildings },
     { id: 'decor', label: t.tabDecor },
@@ -109,15 +129,20 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
           const info = t.items[item.id] ?? { name: item.id, desc: '' };
 
           return (
-            <div
-              key={item.id}
-              className={`wd-item-card ${unlocked ? '' : 'locked'}`}
-            >
+            <div key={item.id} className={`wd-item-card ${unlocked ? '' : 'locked'}`}>
               <div className="wd-item-thumb">
-                {item.spriteKey === 'custom:waterTrough' ? (
-                  <span style={{ fontSize: 38 }}>🪣</span>
-                ) : item.spriteKey === 'custom:hayFeeder' ? (
-                  <span style={{ fontSize: 38 }}>🌾</span>
+                {item.spriteKey.startsWith('custom:') ? (
+                  <ItemPreviewThumb
+                    kind={
+                      item.spriteKey as
+                        | 'custom:waterTrough'
+                        | 'custom:hayFeeder'
+                        | 'custom:farmBell'
+                        | 'custom:gardenPlot'
+                        | 'custom:vetClinic'
+                    }
+                    locked={!unlocked}
+                  />
                 ) : (
                   <img src={`./assets/${item.spriteKey}`} alt={info.name} />
                 )}
@@ -146,9 +171,7 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                       </button>
                     </>
                   ) : (
-                    <span className="wd-res-pill">
-                      🔒 {t.unlocksAtWool(item.unlockWool)}
-                    </span>
+                    <span className="wd-res-pill">🔒 {t.unlocksAtWool(item.unlockWool)}</span>
                   )}
                 </div>
               </div>
@@ -158,6 +181,13 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
       </div>
     );
   };
+
+  const gardenPlots = state.objects.filter((o) => o.itemId === 'gardenPlot');
+  const herbarium = state.herbarium ?? {};
+  const discoveredFlowerCount = COLLECTIBLE_FLOWERS.filter(
+    (f) => (herbarium[f.id] ?? 0) > 0
+  ).length;
+  const unlockedAcc = state.unlockedAccessories ?? [];
 
   return (
     <div
@@ -169,8 +199,8 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
           : {
               left: `${pos.x}px`,
               top: `${pos.y}px`,
-              width: 'min(670px, calc(100vw - 40px))',
-              height: 'min(540px, calc(100vh - 90px))',
+              width: 'min(720px, calc(100vw - 36px))',
+              height: 'min(570px, calc(100vh - 84px))',
             }
       }
       onMouseEnter={() => onUiHover(true)}
@@ -221,13 +251,16 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
           <span className="wd-res-pill" title={`${t.lightWool} + ${t.darkWool}`}>
             ☁️ {state.lightWool + state.darkWool}/{maxWool}
           </span>
+          <span className="wd-res-pill" title={t.flowerSeeds}>
+            🌱 {state.flowerSeeds ?? 0}
+          </span>
           <span className="wd-res-pill" title={t.haySupply}>
             🌾 {state.hayStored}/{maxHay}
           </span>
         </div>
       </div>
 
-      {/* 7-Tab Bar */}
+      {/* 8-Tab Bar */}
       <div className="wd-tabs-bar">
         {tabs.map((tb) => (
           <button
@@ -245,7 +278,6 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
       <div className="wd-win-body">
         {activeTab === 'farm' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {/* Unlock milestone box */}
             <div
               style={{
                 background: '#FFFFFF',
@@ -271,12 +303,40 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                     : t.allUnlocked}
                 </div>
               </div>
-              <div style={{ display: 'flex', gap: 8 }}>
+              <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap' }}>
                 <span className="wd-res-pill">☁️ {t.lightWool}: {state.lightWool}</span>
                 <span className="wd-res-pill">🧶 {t.darkWool}: {state.darkWool}</span>
-                <span className="wd-res-pill">🌿 {t.herbalTreats}: {state.herbalTreats}</span>
+                <span className="wd-res-pill">🍎 {t.herbalTreats}: {state.herbalTreats}</span>
+                <span className="wd-res-pill">
+                  🌸 {discoveredFlowerCount}/{COLLECTIBLE_FLOWERS.length}
+                </span>
               </div>
             </div>
+
+            {/* Farm Cat Companion Card (Melissa!) */}
+            {state.cat && (
+              <div>
+                <h3 style={{ fontFamily: 'var(--display)', margin: '0 0 8px', fontSize: 16 }}>
+                  🐾 {t.catSectionTitle}
+                </h3>
+                <div
+                  className="wd-item-card"
+                  style={{ cursor: 'pointer', gridTemplateColumns: '78px 1fr' }}
+                  onClick={onPetCat}
+                >
+                  <div className="wd-item-thumb">
+                    <ItemPreviewThumb kind="custom:melissaCat" />
+                  </div>
+                  <div>
+                    <div className="wd-item-title">🐾 {state.cat.name}</div>
+                    <div className="wd-item-desc">{t.catSubtitle}</div>
+                    <button type="button" className="wd-sc-btn primary" onClick={onPetCat}>
+                      ♥ {t.pet}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Flock Roster */}
             <div>
@@ -367,9 +427,213 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
           </div>
         )}
 
+        {/* ── GARDEN & 12-FLOWER HERBARIUM TAB ── */}
+        {activeTab === 'garden' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* Flower Garden Beds Management */}
+            <div
+              style={{
+                background: '#FFFFFF',
+                border: '2px solid var(--ink)',
+                borderRadius: 16,
+                padding: '13px 15px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 10,
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 8,
+                }}
+              >
+                <div>
+                  <strong style={{ fontFamily: 'var(--display)', fontSize: 16 }}>
+                    🌱 {t.gardenBedsTitle}
+                  </strong>
+                  <div style={{ fontSize: 12.2, color: 'var(--ink-soft)', marginTop: 2 }}>
+                    {t.gardenBedsSub}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <span className="wd-res-pill">🌱 {state.flowerSeeds ?? 0}</span>
+                  <button
+                    type="button"
+                    className="wd-sc-btn primary"
+                    disabled={state.coins < 10}
+                    onClick={onBuySeedPacket}
+                  >
+                    {t.buySeedPacket} — 🪙10
+                  </button>
+                </div>
+              </div>
+
+              {gardenPlots.length === 0 ? (
+                <div style={{ fontSize: 12.5, color: 'var(--ink-soft)' }}>
+                  {t.noGardenPlotsHint}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {gardenPlots.map((plot, pIdx) => {
+                    const slots = plot.gardenSlots ?? [
+                      { flowerId: null, growth: 0, watered: false },
+                      { flowerId: null, growth: 0, watered: false },
+                      { flowerId: null, growth: 0, watered: false },
+                    ];
+                    return (
+                      <div
+                        key={plot.id}
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                          gap: 8,
+                          background: 'var(--paper)',
+                          borderRadius: 12,
+                          padding: 9,
+                          border: '1.5px solid rgba(58,47,42,0.16)',
+                        }}
+                      >
+                        {slots.map((sl, sIdx) => {
+                          const flInfo = sl.flowerId ? t.flowers[sl.flowerId] : null;
+                          const isReady = !!sl.flowerId && sl.growth >= 1;
+                          return (
+                            <div
+                              key={`${pIdx}_${sIdx}`}
+                              style={{
+                                background: '#FFFFFF',
+                                border: '1.7px solid var(--ink)',
+                                borderRadius: 11,
+                                padding: '8px 9px',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                alignItems: 'center',
+                                textAlign: 'center',
+                                gap: 5,
+                              }}
+                            >
+                              {sl.flowerId ? (
+                                <>
+                                  <ItemPreviewThumb kind={`flower:${sl.flowerId}`} />
+                                  <div style={{ fontWeight: 800, fontSize: 12.5 }}>
+                                    {flInfo?.name}
+                                  </div>
+                                  {isReady ? (
+                                    <button
+                                      type="button"
+                                      className="wd-sc-btn primary"
+                                      onClick={() => onHarvestGardenSlot(plot.id, sIdx)}
+                                    >
+                                      🌸 {t.harvestBtn}
+                                    </button>
+                                  ) : (
+                                    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                                      <span style={{ fontSize: 11.5, color: 'var(--ink-soft)' }}>
+                                        {t.growingLabel} {Math.round(sl.growth * 100)}%
+                                      </span>
+                                      {!sl.watered && (
+                                        <button
+                                          type="button"
+                                          className="wd-sc-btn"
+                                          style={{ height: 24, fontSize: 11.5 }}
+                                          onClick={() => onWaterGardenSlot(plot.id, sIdx)}
+                                        >
+                                          💧 {t.waterBtn}
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <>
+                                  <div
+                                    style={{
+                                      height: 68,
+                                      display: 'grid',
+                                      placeItems: 'center',
+                                      color: 'var(--ink-soft)',
+                                      fontSize: 12,
+                                    }}
+                                  >
+                                    🌱
+                                  </div>
+                                  <button
+                                    type="button"
+                                    className="wd-sc-btn"
+                                    disabled={(state.flowerSeeds ?? 0) <= 0}
+                                    onClick={() => onPlantGardenSlot(plot.id, sIdx)}
+                                  >
+                                    🌱 {t.plantSeedBtn}
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            {/* 12-Flower Herbarium Collection */}
+            <div>
+              <h3 style={{ fontFamily: 'var(--display)', margin: '0 0 4px', fontSize: 16 }}>
+                🌸 {t.herbariumTitle} ({discoveredFlowerCount}/{COLLECTIBLE_FLOWERS.length})
+              </h3>
+              <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', marginBottom: 10 }}>
+                {t.herbariumSub(discoveredFlowerCount, COLLECTIBLE_FLOWERS.length)}
+              </div>
+
+              <div className="wd-shop-grid">
+                {COLLECTIBLE_FLOWERS.map((fl) => {
+                  const count = herbarium[fl.id] ?? 0;
+                  const found = count > 0;
+                  const info = t.flowers[fl.id];
+
+                  return (
+                    <div
+                      key={fl.id}
+                      className={`wd-item-card ${found ? '' : 'locked'}`}
+                    >
+                      <div className="wd-item-thumb">
+                        <ItemPreviewThumb kind={`flower:${fl.id}`} locked={!found} />
+                      </div>
+                      <div>
+                        <div className="wd-item-title">
+                          {found ? info.name : '??? · ' + info.name}
+                        </div>
+                        <div className="wd-item-desc">
+                          {found
+                            ? info.desc
+                            : `${t.undiscoveredHintPrefix} ${info.condition}`}
+                        </div>
+                        <div className="wd-item-foot">
+                          {found ? (
+                            <span className="wd-res-pill coins">
+                              ✓ {t.discoveredCount(count)}
+                            </span>
+                          ) : (
+                            <span className="wd-res-pill" style={{ fontSize: 11 }}>
+                              ✨ {fl.rarity.toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'trade' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {/* Sell Wool Card */}
             <div
               style={{
                 background: '#FFFFFF',
@@ -430,15 +694,22 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                 <button
                   type="button"
                   className="wd-sc-btn"
-                  disabled={state.coins < 15}
+                  disabled={state.coins < 14}
                   onClick={onBuyTreat}
                 >
-                  🌿 {t.buyTreat} — 🪙15
+                  🍎 {t.buyTreat} — 🪙14
+                </button>
+                <button
+                  type="button"
+                  className="wd-sc-btn"
+                  disabled={state.coins < 10}
+                  onClick={onBuySeedPacket}
+                >
+                  🌱 {t.buySeedPacket} — 🪙10
                 </button>
               </div>
             </div>
 
-            {/* Adopt Young Sheep */}
             <div>
               <h3 style={{ fontFamily: 'var(--display)', margin: '0 0 8px', fontSize: 16 }}>
                 🐑 {t.adoptSheepTitle}
@@ -490,42 +761,58 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
           <div className="wd-shop-grid">
             {[
               {
-                title: `🪵 ${t.woodFence}`,
+                thumb: 'custom:woodFence' as const,
+                title: t.woodFence,
                 desc: t.buildHintFence,
                 act: { kind: 'fence', style: 'wood', isGate: false } as BuildModeAction,
               },
               {
-                title: `🚪 ${t.woodGate}`,
+                thumb: 'custom:woodGate' as const,
+                title: t.woodGate,
                 desc: t.buildHintFence,
                 act: { kind: 'fence', style: 'wood', isGate: true } as BuildModeAction,
               },
               {
-                title: `🤍 ${t.whiteFence}`,
+                thumb: 'custom:whiteFence' as const,
+                title: t.whiteFence,
                 desc: t.buildHintFence,
                 act: { kind: 'fence', style: 'white', isGate: false } as BuildModeAction,
               },
               {
-                title: `🚪 ${t.whiteGate}`,
+                thumb: 'custom:whiteGate' as const,
+                title: t.whiteGate,
                 desc: t.buildHintFence,
                 act: { kind: 'fence', style: 'white', isGate: true } as BuildModeAction,
               },
               {
-                title: `🏖️ ${t.gardenPath}`,
+                thumb: 'custom:sandPath' as const,
+                title: t.gardenPath,
                 desc: t.buildHintPath,
-                act: { kind: 'path' } as BuildModeAction,
+                act: { kind: 'path', style: 'sand' } as BuildModeAction,
               },
               {
-                title: `✋ ${t.moveItems}`,
-                desc: 'Drag any building or decoration to a new spot.',
+                thumb: 'custom:stonePath' as const,
+                title: t.stonePath,
+                desc: t.buildHintPath,
+                act: { kind: 'path', style: 'stone' } as BuildModeAction,
+              },
+              {
+                thumb: 'custom:moveTool' as const,
+                title: t.moveItems,
+                desc: t.buildHintPlace,
                 act: { kind: 'move' } as BuildModeAction,
               },
               {
-                title: `🧹 ${t.removeItems}`,
+                thumb: 'custom:eraseTool' as const,
+                title: t.removeItems,
                 desc: t.buildHintErase,
                 act: { kind: 'erase' } as BuildModeAction,
               },
             ].map((tool, i) => (
-              <div key={i} className="wd-item-card" style={{ gridTemplateColumns: '1fr' }}>
+              <div key={i} className="wd-item-card">
+                <div className="wd-item-thumb">
+                  <ItemPreviewThumb kind={tool.thumb} />
+                </div>
                 <div>
                   <div className="wd-item-title">{tool.title}</div>
                   <div className="wd-item-desc">{tool.desc}</div>
@@ -545,11 +832,65 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
           </div>
         )}
 
+        {/* ── WARDROBE, KNITTING CHEST & HOLIDAY TAB ── */}
         {activeTab === 'holiday' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            {renderCatalogCards((i) => i.category === 'holiday')}
+            {/* Knitting Chest: 8 Wearable Outfits & Accessories */}
+            <div>
+              <h3 style={{ fontFamily: 'var(--display)', margin: '0 0 4px', fontSize: 16 }}>
+                🎀 {t.knittingChestTitle}
+              </h3>
+              <div style={{ fontSize: 12.4, color: 'var(--ink-soft)', marginBottom: 10 }}>
+                {t.knittingChestSub}
+              </div>
 
-            {/* Knitted Sweaters for Sheep */}
+              <div className="wd-shop-grid">
+                {ACCESSORY_CATALOG.map((acc) => {
+                  const owned = unlockedAcc.includes(acc.id);
+                  const canKnit =
+                    state.lightWool >= acc.lightWoolCost &&
+                    state.darkWool >= acc.darkWoolCost;
+                  const canCoin = state.coins >= acc.priceCoins;
+                  return (
+                    <div key={acc.id} className="wd-item-card">
+                      <div className="wd-item-thumb">
+                        <ItemPreviewThumb kind={`accessory:${acc.id}`} />
+                      </div>
+                      <div>
+                        <div className="wd-item-title">{t.accessories[acc.id]}</div>
+                        <div className="wd-item-foot" style={{ marginTop: 6 }}>
+                          {owned ? (
+                            <span className="wd-res-pill">✓ {t.owned}</span>
+                          ) : (
+                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                              <button
+                                type="button"
+                                className="wd-sc-btn primary"
+                                disabled={!canKnit}
+                                onClick={() => onUnlockAccessory(acc.id, true)}
+                              >
+                                🧶 {t.knitBtn} ({acc.lightWoolCost}☁️
+                                {acc.darkWoolCost > 0 ? `+${acc.darkWoolCost}🧶` : ''})
+                              </button>
+                              <button
+                                type="button"
+                                className="wd-sc-btn"
+                                disabled={!canCoin}
+                                onClick={() => onUnlockAccessory(acc.id, false)}
+                              >
+                                🪙 {acc.priceCoins}
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Knitted Sweaters (Knit from wool OR buy with coins) */}
             <div>
               <h3 style={{ fontFamily: 'var(--display)', margin: '0 0 8px', fontSize: 16 }}>
                 🧶 {t.sweater}
@@ -558,6 +899,9 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                 {SWEATER_CATALOG.map((sw) => {
                   const owned = state.unlockedSweaters.includes(sw.color);
                   const swTitle = t[`sw_${sw.color}` as keyof TranslationDict] as string;
+                  const canKnit =
+                    state.lightWool >= sw.lightWoolCost &&
+                    state.darkWool >= sw.darkWoolCost;
                   return (
                     <div key={sw.color} className="wd-item-card">
                       <div className="wd-item-thumb">
@@ -569,17 +913,25 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                           {owned ? (
                             <span className="wd-res-pill">✓ {t.owned}</span>
                           ) : (
-                            <>
-                              <span className="wd-res-pill coins">🪙 {sw.priceCoins}</span>
+                            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                               <button
                                 type="button"
                                 className="wd-sc-btn primary"
-                                disabled={state.coins < sw.priceCoins}
-                                onClick={() => onBuySweater(sw.color)}
+                                disabled={!canKnit}
+                                onClick={() => onBuySweater(sw.color, true)}
                               >
-                                {t.buyBtn}
+                                🧶 {t.knitBtn} ({sw.lightWoolCost}☁️
+                                {sw.darkWoolCost > 0 ? `+${sw.darkWoolCost}🧶` : ''})
                               </button>
-                            </>
+                              <button
+                                type="button"
+                                className="wd-sc-btn"
+                                disabled={state.coins < sw.priceCoins}
+                                onClick={() => onBuySweater(sw.color, false)}
+                              >
+                                🪙 {sw.priceCoins}
+                              </button>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -588,6 +940,9 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                 })}
               </div>
             </div>
+
+            {/* Holiday Village Decor */}
+            {renderCatalogCards((i) => i.category === 'holiday')}
 
             {/* Hanging Desktop Stars */}
             <div>

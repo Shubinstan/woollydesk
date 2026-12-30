@@ -98,6 +98,7 @@ export const EdgeRoundButtons: React.FC<EdgeRoundButtonsProps> = ({
 
   const toolsList: Array<{ id: DesktopTool; label: string; icon: string }> = [
     { id: 'hand', label: t.toolHand, icon: '✋' },
+    { id: 'treat', label: t.toolTreat, icon: '🍎' },
     { id: 'shears', label: t.toolShears, icon: '✂️' },
     { id: 'scythe', label: t.toolScythe, icon: '🌾' },
     { id: 'broom', label: t.toolBroom, icon: '🧹' },
@@ -142,6 +143,16 @@ export const EdgeRoundButtons: React.FC<EdgeRoundButtonsProps> = ({
               }}
             >
               🐑 {t.farm}
+            </button>
+            <button
+              type="button"
+              className="wd-pill-btn"
+              onClick={() => {
+                onOpenShopTab('garden');
+                setOpenMenu('none');
+              }}
+            >
+              🌸 {t.garden}
             </button>
             <button
               type="button"

@@ -207,6 +207,49 @@ class FarmSoundEngine {
           return env * v * 0.6 + Math.sin(t * 2 * Math.PI * 90) * Math.exp(-t * 18) * 0.35;
         });
         break;
+      case 'purr':
+        // Soft velvety Scottish Fold purr + gentle rising meow!
+        buf = this.makeBuffer(0.72, (t, r) => {
+          const purrRumble =
+            (Math.sin(t * 2 * Math.PI * 26) * 0.5 + 0.5) *
+            (Math.sin(t * 2 * Math.PI * 115) * 0.08 + r.brown() * 0.1) *
+            Math.sin(Math.min(1, t / 0.72) * Math.PI);
+          const meowU = Math.max(0, t - 0.12);
+          const meowEnv =
+            meowU > 0 && meowU < 0.42 ? Math.sin((meowU / 0.42) * Math.PI) : 0;
+          const meowFreq = 590 + Math.sin((meowU / 0.42) * Math.PI) * 140 - meowU * 110;
+          const meow =
+            (Math.sin(meowU * 2 * Math.PI * meowFreq) * 0.65 +
+              Math.sin(meowU * 2 * Math.PI * meowFreq * 2) * 0.22) *
+            meowEnv *
+            0.16;
+          return purrRumble + meow;
+        });
+        break;
+      case 'bell':
+        // Warm brass pasture bell with rich overtones
+        buf = this.makeBuffer(1.15, (t) => {
+          const strike = (t0: number, amp: number) => {
+            const u = t - t0;
+            if (u < 0) return 0;
+            return (
+              (Math.sin(u * 2 * Math.PI * 1174.6) * Math.exp(-u * 3.8) +
+                0.45 * Math.sin(u * 2 * Math.PI * 1760) * Math.exp(-u * 5.5) +
+                0.22 * Math.sin(u * 2 * Math.PI * 2637) * Math.exp(-u * 8.5)) *
+              Math.min(1, u * 160) *
+              amp
+            );
+          };
+          return (strike(0, 0.22) + strike(0.24, 0.16)) * 0.85;
+        });
+        break;
+      case 'splash':
+        buf = this.makeBuffer(0.32, (t, r) => {
+          const env = Math.min(1, t * 50) * Math.exp(-t * 9);
+          const drop = Math.sin(t * 2 * Math.PI * (420 + t * 900)) * Math.exp(-t * 18) * 0.2;
+          return env * r.white() * 0.22 + drop;
+        });
+        break;
       case 'baa':
         buf = this.buildFastFallbackBleat(190, 0.85);
         break;
@@ -453,6 +496,30 @@ class FarmSoundEngine {
     if (now - this.lastSweepTime < 0.22) return;
     this.lastSweepTime = now;
     this.playOneShot('crunch', 0.8);
+  }
+
+  public purrMeow() {
+    if (!this.ambientEnabled && !this.toolEnabled) return;
+    this.ensureContext();
+    if (!this.canPlayAmbient() && !this.canPlayTool()) return;
+    this.playOneShot('purr', 0.85, 0.96 + Math.random() * 0.08);
+  }
+
+  public bell() {
+    if (!this.ambientEnabled && !this.toolEnabled) return;
+    this.ensureContext();
+    if (!this.canPlayAmbient() && !this.canPlayTool()) return;
+    this.playOneShot('bell', 0.85);
+  }
+
+  public splash() {
+    if (!this.toolEnabled) return;
+    this.ensureContext();
+    if (!this.canPlayTool() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastSweepTime < 0.16) return;
+    this.lastSweepTime = now;
+    this.playOneShot('splash', 0.75, 0.92 + Math.random() * 0.16);
   }
 }
 
