@@ -117,6 +117,17 @@ export interface TranslationDict {
   vetCheckupDoneToast: (name: string) => string;
   catWaterPanicToast: (name: string) => string;
   sheepSwimToast: (name: string) => string;
+  inventoryTitle: string;
+  inventoryEmpty: string;
+  placeFromInv: (count: number) => string;
+  storeToInvBtn: string;
+  storedToInvToast: (name: string) => string;
+  wardrobePickerTitle: string;
+  outfitTakeOff: string;
+  ageTagLamb: string;
+  ageTagAdult: string;
+  ageTagBoth: string;
+  cantPlaceOverlap: string;
 
   // Personalities
   p_playful: string;
@@ -705,6 +716,17 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     vetCheckupDoneToast: (name) => `🩹 ${name} came out of the Vet Cottage healthy & wearing a cute bandage!`,
     catWaterPanicToast: (name) => `😾💦 Myaaow! ${name} puffed up her fur and bolted out of the water!`,
     sheepSwimToast: (name) => `🛁 Splash! ${name} is happily swimming in the lagoon!`,
+    inventoryTitle: 'Saved Inventory',
+    inventoryEmpty: 'Removed or unplaced buildings are safely stored here.',
+    placeFromInv: (count) => `Place (${count})`,
+    storeToInvBtn: 'Store to Inventory',
+    storedToInvToast: (name) => `${name} stored in your inventory.`,
+    wardrobePickerTitle: 'Available Outfits',
+    outfitTakeOff: 'Remove outfit',
+    ageTagLamb: 'Lambs',
+    ageTagAdult: 'Adults',
+    ageTagBoth: 'All ages',
+    cantPlaceOverlap: 'Choose an open spot away from other buildings, fences, or water.',
 
     p_playful: 'Playful',
     p_shy: 'Shy',
@@ -734,6 +756,9 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
       winter_earmuffs: 'Fluffy Winter Earmuffs',
       heart_cape: 'Knitted Heart Cape',
       bell_collar: 'Golden Shepherd Bell',
+      baby_bib: 'Baby Daisy Bib',
+      baby_bonnet: 'Soft Lamb Bonnet',
+      propeller_cap: 'Playful Pinwheel Cap',
     },
 
     coins: 'Coins',
@@ -1005,6 +1030,17 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     vetCheckupDoneToast: (name) => `🩹 ${name} вийшла від ветеринара здоровою і в милому бинтику!`,
     catWaterPanicToast: (name) => `😾💦 Мяяу! У киці ${name} шерсть стала дибки — вона чкурнула з води!`,
     sheepSwimToast: (name) => `🛁 Плюх! ${name} радісно купається у ставочку!`,
+    inventoryTitle: 'Ваш інвентар',
+    inventoryEmpty: 'Прибрані та ще не поставлені споруди зберігаються тут.',
+    placeFromInv: (count) => `Поставити (${count})`,
+    storeToInvBtn: 'Прибрати в інвентар',
+    storedToInvToast: (name) => `«${name}» збережено в інвентарі.`,
+    wardrobePickerTitle: 'Доступний одяг',
+    outfitTakeOff: 'Зняти одяг',
+    ageTagLamb: 'Для ягнят',
+    ageTagAdult: 'Для дорослих',
+    ageTagBoth: 'Для всіх',
+    cantPlaceOverlap: 'Оберіть вільне місце подалі від інших споруд, паркану чи води.',
 
     p_playful: 'Грайлива',
     p_shy: 'Сором’язлива',
@@ -1034,6 +1070,9 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
       winter_earmuffs: 'Пухнасті зимові навушники',
       heart_cape: 'Накидка з сердечком',
       bell_collar: 'Золотий дзвіночок',
+      baby_bib: 'Дитячий слинявчик із ромашкою',
+      baby_bonnet: 'В’язаний дитячий чепчик',
+      propeller_cap: 'Кепочка з пропелером',
     },
 
     coins: 'Монети',
@@ -1305,6 +1344,17 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
     vetCheckupDoneToast: (name) => `🩹 ${name} wyszła od weterynarza zdrowa i w uroczym bandażu!`,
     catWaterPanicToast: (name) => `😾💦 Miaau! ${name} nastroszyła futro i uciekła z wody!`,
     sheepSwimToast: (name) => `🛁 Plusk! ${name} radośnie pływa w stawie!`,
+    inventoryTitle: 'Twój ekwipunek',
+    inventoryEmpty: 'Schowane i niepostawione budynki są bezpiecznie przechowywane tutaj.',
+    placeFromInv: (count) => `Postaw (${count})`,
+    storeToInvBtn: 'Schowaj do ekwipunku',
+    storedToInvToast: (name) => `„${name}” schowano do ekwipunku.`,
+    wardrobePickerTitle: 'Dostępne ubranka',
+    outfitTakeOff: 'Zdejmij ubranko',
+    ageTagLamb: 'Dla jagniąt',
+    ageTagAdult: 'Dla dorosłych',
+    ageTagBoth: 'Dla wszystkich',
+    cantPlaceOverlap: 'Wybierz wolne miejsce z dala od innych budynków, płotu lub wody.',
 
     p_playful: 'Rozbrykana',
     p_shy: 'Nieśmiała',
@@ -1334,6 +1384,9 @@ export const TRANSLATIONS: Record<ResolvedLanguage, TranslationDict> = {
       winter_earmuffs: 'Puszyste nauszniki zimowe',
       heart_cape: 'Pelerynka z serduszkiem',
       bell_collar: 'Złoty dzwoneczek pasterski',
+      baby_bib: 'Śliniaczek ze stokrotką',
+      baby_bonnet: 'Dziergany czepek dziecięcy',
+      propeller_cap: 'Czapeczka ze śmigiełkiem',
     },
 
     coins: 'Monety',

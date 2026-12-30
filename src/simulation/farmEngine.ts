@@ -1,6 +1,8 @@
 import {
+  canSheepWearAccessory,
   COLLECTIBLE_FLOWERS,
   COZY_SHEEP_NAMES,
+  getObjectFootprint,
   isCatHouseItem,
   isSheepHouseItem,
   SHOP_ITEMS,
@@ -340,7 +342,7 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
   const objects: PlacedObject[] = [
     { id: uid('obj'), itemId: 'waterTrough', category: 'utility', x: 0.37, y: 0.785, supply: 92, frozen: false },
     { id: uid('obj'), itemId: 'hayFeeder', category: 'utility', x: 0.235, y: 0.61, supply: 14 },
-    { id: uid('obj'), itemId: 'farmBell', category: 'utility', x: 0.252, y: 0.9 },
+    { id: uid('obj'), itemId: 'farmBell', category: 'utility', x: 0.348, y: 0.884 },
     {
       id: uid('obj'),
       itemId: 'gardenPlot',
@@ -354,12 +356,12 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
       ],
     },
     { id: uid('obj'), itemId: 'vetClinic', category: 'building', x: 0.34, y: 0.38 },
-    { id: uid('obj'), itemId: 'lantern', category: 'decor', x: 0.43, y: 0.71 },
+    { id: uid('obj'), itemId: 'lantern', category: 'decor', x: 0.445, y: 0.71 },
     { id: uid('obj'), itemId: 'lantern', category: 'decor', x: 0.545, y: 0.54 },
     { id: uid('obj'), itemId: 'decor_tree', category: 'decor', x: 0.21, y: 0.34 },
     { id: uid('obj'), itemId: 'decor_blossomTree', category: 'decor', x: 0.62, y: 0.39 },
     { id: uid('obj'), itemId: 'decor_tree', category: 'decor', x: 0.775, y: 0.35 },
-    { id: uid('obj'), itemId: 'decor_bush', category: 'decor', x: 0.215, y: 0.915 },
+    { id: uid('obj'), itemId: 'decor_bush', category: 'decor', x: 0.138, y: 0.912 },
     { id: uid('obj'), itemId: 'decor_bush', category: 'decor', x: 0.62, y: 0.905 },
     { id: uid('obj'), itemId: 'decor_bush', category: 'decor', x: 0.79, y: 0.84 },
   ];
@@ -441,19 +443,19 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
   const piles: MessPile[] = [];
   if (season === 'autumn' || season === 'winter') {
     const kind = season === 'autumn' ? 'leaves' : 'snow';
-    for (let i = 0; i < 4; i++) {
-      const px = 0.44 + Math.random() * 0.32;
-      const py = 0.48 + Math.random() * 0.38;
-      const pd = Math.hypot((px - pond.x) / (pond.rx * 1.2), (py - pond.y) / (pond.ry * 1.2));
-      if (pd < 1) continue;
+    for (const [px, py, idx] of [
+      [0.495, 0.59, 0],
+      [0.575, 0.46, 1],
+      [0.485, 0.88, 2],
+    ] as Array<[number, number, number]>) {
       piles.push({
         id: uid('pile'),
         kind,
         x: px,
         y: py,
-        amount: 0.78 + Math.random() * 0.22,
-        variant: ((i % 3) + 1) as 1 | 2 | 3,
-        hasHiddenCoin: i % 2 === 0,
+        amount: 0.78 + Math.random() * 0.2,
+        variant: ((idx % 3) + 1) as 1 | 2 | 3,
+        hasHiddenCoin: idx % 2 === 0,
       });
     }
   }
@@ -461,7 +463,7 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
   const cachedLive = loadCachedWeather();
 
   return {
-    version: 5,
+    version: 6,
     revision: 1,
     paused: false,
     lastSavedAt: Date.now(),
@@ -473,10 +475,11 @@ export function createInitialFarmState(preserveSettings?: FarmSettings): FarmSta
     herbalTreats: 3,
     flowerSeeds: 4,
     unlockedSweaters: ['red'],
-    unlockedAccessories: ['scarf_red', 'flower_crown'],
+    unlockedAccessories: ['scarf_red', 'flower_crown', 'baby_bib'],
     unlockedStars: false,
     unlockedUkStars: false,
     herbarium: { meadow_daisy: 1 },
+    inventory: {},
     wildFlowers: [
       {
         id: uid('wf'),
@@ -579,14 +582,114 @@ function pathCrossesAnySolidFence(
   y1: number,
   x2: number,
   y2: number,
-  fences: FenceSegment[]
+  fences: FenceSegment[],
+  clearance = 0.023
 ): boolean {
   for (const f of fences) {
     if (f.isGate && f.gateOpen) continue;
     if (segmentsIntersect(x1, y1, x2, y2, f.x1, f.y1, f.x2, f.y2)) return true;
-    if (pointToSegmentDist(x2, y2, f.x1, f.y1, f.x2, f.y2) < 0.019) return true;
+    // Sample 8 points along segment so planned paths NEVER graze fence posts or gateposts!
+    for (let k = 1; k <= 8; k++) {
+      const t = k / 8;
+      const sx = x1 + (x2 - x1) * t;
+      const sy = y1 + (y2 - y1) * t;
+      if (pointToSegmentDist(sx, sy, f.x1, f.y1, f.x2, f.y2) < clearance) {
+        return true;
+      }
+    }
   }
   return false;
+}
+
+/** Validates whether an object/building can be placed or moved to (nx, ny) without overlapping
+    other objects, fences, or the pond! */
+export function canPlaceObjectAt(
+  state: FarmState,
+  itemId: string,
+  nx: number,
+  ny: number,
+  ignoreObjId?: string
+): boolean {
+  if (nx < 0.055 || nx > 0.945 || ny < 0.21 || ny > 0.94) return false;
+  const fp = getObjectFootprint(itemId);
+  if (isInsidePond(nx, ny, state.pond, 1.09)) return false;
+  if (isInsidePond(nx, ny - fp.ry * 0.6, state.pond, 1.05)) return false;
+
+  for (const f of state.fences) {
+    if (pointToSegmentDist(nx, ny - fp.ry * 0.2, f.x1, f.y1, f.x2, f.y2) < fp.rx * 0.65 + 0.012) {
+      return false;
+    }
+  }
+
+  for (const other of state.objects) {
+    if (other.id === ignoreObjId) continue;
+    const ofp = getObjectFootprint(other.itemId);
+    const minDX = (fp.rx + ofp.rx) * 0.88;
+    const minDY = (fp.ry + ofp.ry) * 0.82;
+    const dx = Math.abs(nx - other.x) / Math.max(0.01, minDX);
+    const dy = Math.abs(ny - other.y) / Math.max(0.01, minDY);
+    if (dx * dx + dy * dy < 1) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/** Pushes or removes any puddle / snow drift / leaf pile that overlaps a building, utility, or fence,
+    so weather piles gracefully skirt around structures instead of covering doors or walls! */
+export function sanitizePilesAroundStructures(state: FarmState): void {
+  const kept: MessPile[] = [];
+  for (const p of state.piles) {
+    if (isInsidePond(p.x, p.y, state.pond, 1.14)) continue;
+
+    // Push away from fences/gates
+    let nearFence = false;
+    for (const f of state.fences) {
+      if (pointToSegmentDist(p.x, p.y, f.x1, f.y1, f.x2, f.y2) < 0.036) {
+        nearFence = true;
+        break;
+      }
+    }
+    if (nearFence) continue;
+
+    // Skirt radially around any PlacedObject footprint (including front doorway porch!)
+    let blocked = false;
+    for (const obj of state.objects) {
+      const fp = getObjectFootprint(obj.itemId);
+      const centerY = obj.category === 'building' ? obj.y - fp.ry * 0.35 : obj.y - fp.ry * 0.2;
+      const clearRX = fp.rx + 0.044;
+      const clearRY = fp.ry + (obj.category === 'building' ? 0.052 : 0.036);
+      const ndx = (p.x - obj.x) / clearRX;
+      const ndy = (p.y - centerY) / clearRY;
+      const d = Math.hypot(ndx, ndy);
+      if (d < 1) {
+        const ang = d > 0.001 ? Math.atan2(ndy, ndx) : Math.PI * 0.25;
+        const skirtX = obj.x + Math.cos(ang) * clearRX * 1.06;
+        const skirtY = centerY + Math.sin(ang) * clearRY * 1.06;
+        if (
+          skirtX >= 0.16 &&
+          skirtX <= 0.84 &&
+          skirtY >= 0.28 &&
+          skirtY <= 0.91 &&
+          !isInsidePond(skirtX, skirtY, state.pond, 1.14) &&
+          !state.fences.some(
+            (f) => pointToSegmentDist(skirtX, skirtY, f.x1, f.y1, f.x2, f.y2) < 0.036
+          )
+        ) {
+          p.x = skirtX;
+          p.y = skirtY;
+        } else {
+          blocked = true;
+          break;
+        }
+      }
+    }
+    if (!blocked) {
+      kept.push(p);
+    }
+  }
+  state.piles = kept;
 }
 
 function segmentCutsPond(
@@ -633,7 +736,7 @@ export function computeSmartPath(
     { x: goalX, y: goalY },
   ];
 
-  // Add exterior & interior doorway nodes for every open gate
+  // Add exterior & interior doorway nodes aligned cleanly with the center of every open gate
   for (const g of fences) {
     if (!g.isGate || !g.gateOpen) continue;
     const gx = (g.x1 + g.x2) / 2;
@@ -644,12 +747,12 @@ export function computeSmartPath(
     const nx = -dy / len;
     const ny = dx / len;
     nodes.push(
-      { x: gx + nx * 0.036, y: gy + ny * 0.036 },
-      { x: gx - nx * 0.036, y: gy - ny * 0.036 }
+      { x: gx + nx * 0.052, y: gy + ny * 0.052 },
+      { x: gx - nx * 0.052, y: gy - ny * 0.052 }
     );
   }
 
-  // Add outer corner bypass waypoints around fenced enclosures
+  // Add wide-clearance outer corner bypass waypoints around fenced enclosures
   if (fences.length > 0) {
     let minX = 1;
     let maxX = 0;
@@ -661,7 +764,7 @@ export function computeSmartPath(
       minY = Math.min(minY, f.y1, f.y2);
       maxY = Math.max(maxY, f.y1, f.y2);
     }
-    const m = 0.044;
+    const m = 0.056;
     for (const [cx, cy] of [
       [Math.max(0.14, minX - m), Math.max(0.22, minY - m)],
       [Math.min(0.85, maxX + m), Math.max(0.22, minY - m)],
@@ -809,22 +912,24 @@ export function rescueSheepFromMishap(state: FarmState, sheep: SheepEntity): boo
   sheep.stateTimer = 2.0;
   sheep.happiness = 100;
   sheep.health = Math.min(100, sheep.health + 15);
-  sheep.moodBubble = '♥';
-  sheep.moodBubbleTimer = 3.0;
+  sheep.moodBubble = null;
+  sheep.moodBubbleTimer = 0;
   state.coins += 3;
   return true;
 }
 
-/** Rings the Pasture Bell: automatically opens closed pen gates if needed & guides EVERY sheep into the pen! */
+/** Rings the Pasture Bell: automatically opens closed pen gates & briskly guides EVERY sheep deep inside the pen! */
 export function ringPastureBell(state: FarmState): void {
   const gates = state.fences.filter((f) => f.isGate);
   if (gates.length > 0 && !gates.some((g) => g.gateOpen)) {
     gates[0].gateOpen = true;
   }
 
-  // Compute pen interior center from fence bounds (fallback to starter pen center 0.30, 0.68)
-  let penCenterX = 0.3;
-  let penCenterY = 0.68;
+  let penCenterX = 0.302;
+  let penCenterY = 0.675;
+  let penHalfW = 0.065;
+  let penHalfH = 0.065;
+
   if (state.fences.length >= 3) {
     let minX = 1;
     let maxX = 0;
@@ -839,34 +944,49 @@ export function ringPastureBell(state: FarmState): void {
     if (maxX - minX > 0.08 && maxY - minY > 0.08) {
       penCenterX = (minX + maxX) / 2;
       penCenterY = (minY + maxY) / 2;
+      penHalfW = Math.max(0.03, (maxX - minX) * 0.24);
+      penHalfH = Math.max(0.03, (maxY - minY) * 0.22);
     }
   }
 
   state.sheep.forEach((sh, idx) => {
     if (sh.activity === 'vet') return;
-    if (sh.mishap === 'lost_scared') {
-      sh.mishap = null;
-      sh.mishapTimer = 0;
-    }
+    sh.mishap = null;
+    sh.mishapTimer = 0;
     if (sh.activity === 'house_rest' || sh.activity === 'swim') {
       sh.shelterObjId = null;
       sh.shelterTimer = 0;
       sh.swimTimer = 0;
     }
-    const angle = (idx / Math.max(1, state.sheep.length)) * Math.PI * 2;
-    const goalX = Math.min(0.38, Math.max(0.22, penCenterX + Math.cos(angle) * 0.055));
-    const goalY = Math.min(0.77, Math.max(0.59, penCenterY + Math.sin(angle) * 0.055));
-    const chain = computeSmartPath(sh.x, sh.y, goalX, goalY, state.fences, state.pond);
-    if (chain && chain.length > 0 && !sh.mishap) {
-      sh.tx = chain[0].x;
-      sh.ty = chain[0].y;
-      sh.waypoints = chain.slice(1);
-      sh.activity = 'homing';
-      sh.stateTimer = 24;
+    const angle = (idx / Math.max(1, state.sheep.length)) * Math.PI * 2 + 0.4;
+    const goalX = penCenterX + Math.cos(angle) * penHalfW * 0.85;
+    const goalY = penCenterY + Math.sin(angle) * penHalfH * 0.85;
+
+    let chain = computeSmartPath(sh.x, sh.y, goalX, goalY, state.fences, state.pond);
+    if (!chain || chain.length === 0) {
+      // Fallback via primary open gate center if sheep started slightly close to a fence post
+      const g = gates.find((gt) => gt.gateOpen) ?? gates[0];
+      if (g) {
+        const gx = (g.x1 + g.x2) / 2;
+        const gy = (g.y1 + g.y2) / 2;
+        chain = [
+          { x: gx, y: Math.min(0.92, gy + 0.055) },
+          { x: gx, y: Math.max(0.26, gy - 0.055) },
+          { x: goalX, y: goalY },
+        ];
+      } else {
+        chain = [{ x: goalX, y: goalY }];
+      }
     }
-    sh.hopTimer = 0.52;
-    sh.moodBubble = '🔔';
-    sh.moodBubbleTimer = 3.2;
+
+    sh.tx = chain[0].x;
+    sh.ty = chain[0].y;
+    sh.waypoints = chain.slice(1);
+    sh.activity = 'homing';
+    sh.stateTimer = 26;
+    sh.hopTimer = 0.42;
+    sh.moodBubble = null;
+    sh.moodBubbleTimer = 0;
   });
 }
 
@@ -895,7 +1015,8 @@ export function inspectDropZoneAt(
     if (isSheepHouseItem(obj.itemId) && animalKind === 'sheep' && d < 0.066) {
       return { kind: 'sheep_house', x: obj.x, y: obj.y - 0.015, rx: 0.048, ry: 0.026 };
     }
-    if (obj.itemId === 'waterTrough' && d < 0.058) {
+    // Melissa NEVER drinks or eats from sheep troughs or sheep hay feeders!
+    if (obj.itemId === 'waterTrough' && animalKind === 'sheep' && d < 0.058) {
       return { kind: 'drink', x: obj.x, y: obj.y - 0.01, rx: 0.038, ry: 0.02 };
     }
     if (obj.itemId === 'hayFeeder' && animalKind === 'sheep' && d < 0.058) {
@@ -912,7 +1033,7 @@ export function inspectDropZoneAt(
       ry: 0.024,
     };
   }
-  if (isInsidePond(nx, ny, state.pond, 1.16)) {
+  if (animalKind === 'sheep' && isInsidePond(nx, ny, state.pond, 1.16)) {
     return { kind: 'drink', x: nx, y: ny, rx: 0.036, ry: 0.02 };
   }
   return null;
@@ -975,8 +1096,8 @@ export function dropAnimalAt(
         sh.activity = 'house_rest';
         sh.shelterObjId = house.id;
         sh.shelterTimer = 18;
-        sh.moodBubble = 'z z';
-        sh.moodBubbleTimer = 4;
+        sh.moodBubble = null;
+        sh.moodBubbleTimer = 0;
         return 'sheep_house';
       }
     }
@@ -1001,8 +1122,8 @@ export function dropAnimalAt(
       sh.activity = 'drink';
       sh.stateTimer = 4.8;
       sh.water = 100;
-      sh.moodBubble = '💧';
-      sh.moodBubbleTimer = 3.5;
+      sh.moodBubble = null;
+      sh.moodBubbleTimer = 0;
       return 'drink';
     }
 
@@ -1025,8 +1146,8 @@ export function dropAnimalAt(
       sh.activity = 'graze';
       sh.stateTimer = 4.8;
       sh.food = 100;
-      sh.moodBubble = '🌾';
-      sh.moodBubbleTimer = 3.5;
+      sh.moodBubble = null;
+      sh.moodBubbleTimer = 0;
       return 'eat';
     }
 
@@ -1043,15 +1164,15 @@ export function dropAnimalAt(
       sh.water = 100;
       sh.happiness = 100;
       sh.wool = sh.ageYears >= 1 ? Math.min(100, sh.wool + 6) : sh.wool;
-      sh.moodBubble = '🛁';
-      sh.moodBubbleTimer = 4.0;
+      sh.moodBubble = null;
+      sh.moodBubbleTimer = 0;
       return 'swim';
     }
 
     return 'land';
   }
 
-  // Melissa Cat drop actions!
+  // Melissa Cat drop actions (never uses sheep trough or sheep feeder!)
   const cat = state.cat;
   if (!cat) return 'land';
   cat.waypoints = [];
@@ -1059,14 +1180,12 @@ export function dropAnimalAt(
   cat.houseTimer = 0;
 
   if (zone?.kind === 'cat_water') {
-    // PUFFED-UP FUR WATER PANIC! ("шерсть дыбом и убегать"!)
     cat.x = nx;
     cat.y = ny;
     const ang = Math.atan2(ny - state.pond.y, nx - state.pond.x);
     let escX = state.pond.x + Math.cos(ang) * state.pond.rx * 1.42;
     let escY = state.pond.y + Math.sin(ang) * state.pond.ry * 1.42;
     if (escX > 0.82 || escX < 0.18 || escY > 0.91 || escY < 0.26) {
-      // Escape toward the wooden pier / center meadow!
       escX = state.pond.x - state.pond.rx * 1.32;
       escY = state.pond.y + 0.04;
     }
@@ -1077,8 +1196,8 @@ export function dropAnimalAt(
     cat.puffedTimer = 3.6;
     cat.stateTimer = 3.6;
     cat.hopTimer = 0.55;
-    cat.moodBubble = '😾💦';
-    cat.moodBubbleTimer = 3.8;
+    cat.moodBubble = null;
+    cat.moodBubbleTimer = 0;
     return 'cat_water_panic';
   }
 
@@ -1111,33 +1230,26 @@ export function dropAnimalAt(
       cat.houseObjId = house.id;
       cat.houseTimer = 18;
       cat.purrTimer = 30;
-      cat.moodBubble = 'мур~ ♥';
-      cat.moodBubbleTimer = 4.0;
+      cat.moodBubble = null;
+      cat.moodBubbleTimer = 0;
       return 'cat_house';
     }
   }
 
-  if (zone?.kind === 'drink') {
-    const trough = state.objects.find(
-      (o) => o.itemId === 'waterTrough' && Math.hypot(nx - o.x, (ny - o.y) * 1.25) < 0.065
-    );
-    if (trough) {
-      trough.frozen = false;
-      cat.x = trough.x + (nx >= trough.x ? 0.02 : -0.02);
-      cat.y = Math.min(0.91, trough.y + 0.01);
-      cat.dir = trough.x >= cat.x ? 1 : -1;
-    } else {
-      cat.x = nx;
-      cat.y = ny;
-      cat.dir = state.pond.x >= cat.x ? 1 : -1;
-    }
+  // If dropped onto a sheep trough or sheep feeder, Melissa politely hops aside onto clean grass!
+  const sheepDish = state.objects.find(
+    (o) =>
+      (o.itemId === 'waterTrough' || o.itemId === 'hayFeeder') &&
+      Math.hypot(nx - o.x, (ny - o.y) * 1.25) < 0.062
+  );
+  if (sheepDish) {
+    cat.x = Math.min(0.82, Math.max(0.18, sheepDish.x + 0.045));
+    cat.y = Math.min(0.91, Math.max(0.26, sheepDish.y + 0.02));
     cat.tx = cat.x;
     cat.ty = cat.y;
-    cat.pose = 'drink';
-    cat.stateTimer = 4.0;
-    cat.moodBubble = '💧';
-    cat.moodBubbleTimer = 3.2;
-    return 'drink';
+    cat.pose = 'loaf';
+    cat.hopTimer = 0.42;
+    cat.stateTimer = 3.5;
   }
 
   return 'land';
@@ -1365,28 +1477,31 @@ export function tickFarmSimulation(
     }
   }
 
-  // 3. Seasonal Obstacles (Snow Drifts, Leaf Piles & Rain Puddles)
-  if (state.piles.length < 11) {
+  // 3. Seasonal Obstacles (Snow Drifts, Leaf Piles & Rain Puddles — gracefully skirt around all structures!)
+  if (state.piles.length < 10) {
     let spawnKind: MessPile['kind'] | null = null;
     let spawnProb = 0;
 
-    if (weather === 'rain' || weather === 'storm') {
+    if (weather === 'storm') {
+      spawnKind = season === 'winter' ? 'snow' : season === 'autumn' ? 'leaves' : 'puddle';
+      spawnProb = 0.042 * dt;
+    } else if (weather === 'rain') {
       spawnKind = season === 'winter' ? 'snow' : 'puddle';
-      spawnProb = 0.036 * dt;
+      spawnProb = 0.032 * dt;
     } else if (season === 'winter') {
       spawnKind = 'snow';
-      spawnProb = (weather === 'snow' ? 0.044 : 0.013) * dt;
+      spawnProb = (weather === 'snow' ? 0.042 : 0.012) * dt;
     } else if (season === 'autumn') {
       spawnKind = 'leaves';
-      spawnProb = 0.018 * dt;
+      spawnProb = 0.016 * dt;
     }
 
     if (spawnKind && Math.random() < spawnProb) {
       const px = 0.19 + Math.random() * 0.61;
       const py = 0.36 + Math.random() * 0.52;
       if (
-        !isInsidePond(px, py, state.pond, 1.15) &&
-        !state.piles.some((q) => Math.hypot((q.x - px) * 1.8, q.y - py) < 0.085)
+        !isInsidePond(px, py, state.pond, 1.16) &&
+        !state.piles.some((q) => Math.hypot((q.x - px) * 1.8, q.y - py) < 0.088)
       ) {
         state.piles.push({
           id: uid('pile'),
@@ -1397,6 +1512,7 @@ export function tickFarmSimulation(
           variant: (1 + Math.floor(Math.random() * 3)) as 1 | 2 | 3,
           hasHiddenCoin: Math.random() < 0.28,
         });
+        sanitizePilesAroundStructures(state);
       }
     }
   }
@@ -1508,7 +1624,9 @@ export function tickFarmSimulation(
         a.activity === 'house_rest' ||
         b.activity === 'house_rest' ||
         a.activity === 'swim' ||
-        b.activity === 'swim'
+        b.activity === 'swim' ||
+        a.activity === 'homing' ||
+        b.activity === 'homing'
       ) {
         continue;
       }
@@ -1554,8 +1672,11 @@ export function tickFarmSimulation(
         sh.wool = 75;
         sh.hopTimer = 0.65;
         sh.shakeTimer = 0.6;
-        sh.moodBubble = '✨';
-        sh.moodBubbleTimer = 4.0;
+        if (sh.accessory && !canSheepWearAccessory(sh.accessory, false)) {
+          sh.accessory = null;
+        }
+        sh.moodBubble = null;
+        sh.moodBubbleTimer = 0;
         if (tStrings.lambGrewUp) {
           events.toasts.push(tStrings.lambGrewUp(sh.name));
         }
@@ -1598,12 +1719,9 @@ export function tickFarmSimulation(
         sh.hopTimer = 0.65;
         sh.shakeTimer = 0.45;
         sh.stateTimer = 2.4;
-        sh.moodBubble = '🩹';
-        sh.moodBubbleTimer = 4.5;
+        sh.moodBubble = null;
+        sh.moodBubbleTimer = 0;
         events.vetDone = true;
-        if (tStrings.vetCheckupDone) {
-          events.toasts.push(tStrings.vetCheckupDone(sh.name));
-        }
       }
       continue;
     }
@@ -1629,8 +1747,8 @@ export function tickFarmSimulation(
         sh.hopTimer = 0.52;
         sh.shakeTimer = 0.5;
         sh.stateTimer = 2.0;
-        sh.moodBubble = '♥';
-        sh.moodBubbleTimer = 2.5;
+        sh.moodBubble = null;
+        sh.moodBubbleTimer = 0;
       }
       continue;
     }
@@ -1653,8 +1771,8 @@ export function tickFarmSimulation(
         sh.hopTimer = 0.58;
         sh.shakeTimer = 0.95;
         sh.stateTimer = 2.5;
-        sh.moodBubble = '✨';
-        sh.moodBubbleTimer = 3.2;
+        sh.moodBubble = null;
+        sh.moodBubbleTimer = 0;
       } else {
         const dx = sh.tx - sh.x;
         const dy = sh.ty - sh.y;
@@ -1755,10 +1873,12 @@ export function tickFarmSimulation(
       }
     }
 
-    // Active Mishap animation & gentle auto-help timeout
+    // Active Mishap animation & gentle auto-help timeout (pure visual overlay & body wiggle — zero emojis!)
     if (sh.mishap) {
       sh.mishapTimer = (sh.mishapTimer ?? 60) - dt;
       sh.activity = 'mishap';
+      sh.moodBubble = null;
+      sh.moodBubbleTimer = 0;
       if (Math.random() < 0.85 * dt) {
         sh.shakeTimer = 0.35;
         if (sh.mishap === 'lost_scared' || sh.mishap === 'stuck_bush') {
@@ -1768,19 +1888,6 @@ export function tickFarmSimulation(
           sh.hopTimer = 0.32;
         }
       }
-      sh.moodBubble =
-        sh.mishap === 'stuck_bush'
-          ? '🌿!'
-          : sh.mishap === 'stuck_mud'
-          ? season === 'winter'
-            ? '❄️!'
-            : '💧!'
-          : sh.mishap === 'tangled_burrs'
-          ? '🌰!'
-          : sh.mishap === 'lost_scared'
-          ? '❓'
-          : '🤧';
-      sh.moodBubbleTimer = 1.5;
 
       if ((sh.mishapTimer ?? 0) <= 0) {
         sh.mishap = null;
@@ -1938,9 +2045,9 @@ export function tickFarmSimulation(
       sh.activity === 'homing'
     ) {
       const frameInterval =
-        sh.activity === 'zoomies'
+        sh.activity === 'zoomies' || sh.activity === 'homing'
           ? 0.075
-          : sh.activity === 'homing' || sh.activity === 'tag'
+          : sh.activity === 'tag'
           ? 0.105
           : 0.15;
       if (sh.animTimer >= frameInterval) {
@@ -1955,20 +2062,20 @@ export function tickFarmSimulation(
       const dx = sh.tx - sh.x;
       const dy = sh.ty - sh.y;
       const dist = Math.hypot(dx, dy * 1.8);
-      const baseSpeed = isLamb ? 0.038 : sh.ageYears > 11 ? 0.019 : 0.028;
+      const baseSpeed = isLamb ? 0.042 : sh.ageYears > 11 ? 0.022 : 0.032;
       const mult =
-        sh.activity === 'zoomies'
-          ? 2.25
-          : sh.activity === 'homing'
-          ? 1.75
+        sh.activity === 'homing'
+          ? 2.85
+          : sh.activity === 'zoomies'
+          ? 2.35
           : sh.activity === 'tag'
-          ? 1.55
+          ? 1.65
           : sh.personality === 'calm'
-          ? 0.82
+          ? 0.86
           : 1.0;
       const step = baseSpeed * mult * dt;
 
-      if (dist <= step || sh.stateTimer <= 0) {
+      if (dist <= Math.max(step, 0.004) || sh.stateTimer <= 0) {
         // Advance to next waypoint in multi-step smart path!
         if (sh.stateTimer > 0 && sh.waypoints && sh.waypoints.length > 0) {
           const nextWp = sh.waypoints.shift()!;
@@ -1976,7 +2083,6 @@ export function tickFarmSimulation(
           sh.ty = nextWp.y;
         } else {
           sh.waypoints = [];
-          // If arriving at a sheep house for shelter, enter cozy house rest!
           const arrivedHouse =
             sh.activity === 'shelter'
               ? sheepHouses.find((h) => Math.hypot(h.x - sh.x, h.y - sh.y) < 0.065)
@@ -1988,13 +2094,11 @@ export function tickFarmSimulation(
             sh.activity = 'house_rest';
             sh.shelterObjId = arrivedHouse.id;
             sh.shelterTimer = 14 + Math.random() * 8;
-            sh.moodBubble = 'z z';
-            sh.moodBubbleTimer = 3.5;
+            sh.moodBubble = null;
           } else if (sh.activity === 'homing') {
             sh.activity = 'happy';
             sh.hopTimer = 0.5;
-            sh.moodBubble = '♥';
-            sh.moodBubbleTimer = 2.5;
+            sh.moodBubble = null;
             sh.stateTimer = 2.4;
           } else if (isNight && !sh.isNightOwl) {
             sh.activity = 'sleep';
@@ -2023,20 +2127,43 @@ export function tickFarmSimulation(
           sh.waypoints = [];
           sh.activity = 'idle';
           sh.stateTimer = 1.6 + Math.random();
-          sh.moodBubble =
-            nextBlocker.kind === 'snow'
-              ? '❄️'
-              : nextBlocker.kind === 'leaves'
-              ? '🍂'
-              : '💧';
-          sh.moodBubbleTimer = 2.6;
         } else if (
-          !isMoveBlockedByFences(sh.x, sh.y, nx, ny, state.fences) &&
+          !isMoveBlockedByFences(
+            sh.x,
+            sh.y,
+            nx,
+            ny,
+            state.fences,
+            sh.activity === 'homing' ? 0.012 : 0.017
+          ) &&
           !isInsidePond(nx, ny, state.pond, 0.98)
         ) {
           sh.x = Math.min(0.83, Math.max(0.16, nx));
           sh.y = Math.min(0.92, Math.max(0.24, ny));
           if (Math.abs(dx) > 0.0005) sh.dir = dx > 0 ? 1 : -1;
+        } else if (sh.activity === 'homing') {
+          // Tangential slide along fence wall toward open gate — NEVER aborts homing halfway!
+          const slideX = sh.x + Math.sign(dx || 1) * step * 0.9;
+          const slideY = sh.y + Math.sign(dy || 1) * (step / 1.8) * 0.9;
+          if (
+            !isMoveBlockedByFences(sh.x, sh.y, slideX, sh.y, state.fences, 0.012) &&
+            !isInsidePond(slideX, sh.y, state.pond, 0.98)
+          ) {
+            sh.x = Math.min(0.83, Math.max(0.16, slideX));
+            sh.dir = dx >= 0 ? 1 : -1;
+          } else if (
+            !isMoveBlockedByFences(sh.x, sh.y, sh.x, slideY, state.fences, 0.012) &&
+            !isInsidePond(sh.x, slideY, state.pond, 0.98)
+          ) {
+            sh.y = Math.min(0.92, Math.max(0.24, slideY));
+          } else if (sh.waypoints && sh.waypoints.length > 0) {
+            const nextWp = sh.waypoints.shift()!;
+            sh.tx = nextWp.x;
+            sh.ty = nextWp.y;
+          } else {
+            sh.activity = 'idle';
+            sh.stateTimer = 1.0;
+          }
         } else {
           // Hit a solid fence or pond shore -> stop immediately, never pass through!
           sh.waypoints = [];
@@ -2376,17 +2503,9 @@ export function tickFarmSimulation(
     if (cat.moodBubbleTimer === 0) cat.moodBubble = null;
   }
 
-  // Spontaneous cute Melissa Meow / Purr every ~45-70s!
-  cat.meowCooldown = (cat.meowCooldown ?? 40) - dt;
-  if (cat.meowCooldown <= 0 && cat.pose !== 'vet' && cat.pose !== 'puffed_flee') {
-    cat.meowCooldown = 42 + Math.random() * 32;
-    const doPurr = cat.pose === 'sleep' || cat.pose === 'house_sleep' || Math.random() < 0.45;
-    events.catVocal = doPurr ? 'purr' : 'meow';
-    if (!cat.moodBubble) {
-      cat.moodBubble = doPurr ? 'мур~ ♥' : 'мяу~ ♪';
-      cat.moodBubbleTimer = 2.6;
-    }
-  }
+  // Animals NEVER emit autonomous sounds on their own — sounds happen strictly on direct user interaction!
+  cat.moodBubble = null;
+  cat.moodBubbleTimer = 0;
 
   if (cat.pose === 'vet') {
     cat.vetVisitTimer = (cat.vetVisitTimer ?? 0) - dt;
@@ -2404,12 +2523,7 @@ export function tickFarmSimulation(
       cat.pose = 'blep';
       cat.hopTimer = 0.5;
       cat.stateTimer = 4.0;
-      cat.moodBubble = '🩹';
-      cat.moodBubbleTimer = 4.5;
       events.vetDone = true;
-      if (tStrings.vetCheckupDone) {
-        events.toasts.push(tStrings.vetCheckupDone(cat.name));
-      }
     }
   } else if (cat.pose === 'house_sleep') {
     const houseExists = state.objects.some((o) => o.id === cat.houseObjId);
@@ -2427,8 +2541,6 @@ export function tickFarmSimulation(
       cat.pose = 'blep';
       cat.hopTimer = 0.45;
       cat.stateTimer = 4.0;
-      cat.moodBubble = 'мур~ ♥';
-      cat.moodBubbleTimer = 3.0;
     }
   } else if (cat.pose === 'puffed_flee') {
     // High-speed arched-back spiky-fur escape from water!
@@ -2436,7 +2548,7 @@ export function tickFarmSimulation(
     const dx = cat.tx - cat.x;
     const dy = cat.ty - cat.y;
     const dist = Math.hypot(dx, dy);
-    const speed = 0.14 * dt;
+    const speed = 0.16 * dt;
     if (dist > 0.008) {
       const nx = cat.x + (dx / dist) * Math.min(dist, speed);
       const ny = cat.y + (dy / dist) * Math.min(dist, speed);
@@ -2453,8 +2565,6 @@ export function tickFarmSimulation(
       cat.puffedTimer = 0;
       cat.pose = 'loaf';
       cat.stateTimer = 4.5;
-      cat.moodBubble = '😾';
-      cat.moodBubbleTimer = 3.0;
     }
   } else if (cat.pose === 'drink') {
     cat.stateTimer -= dt;

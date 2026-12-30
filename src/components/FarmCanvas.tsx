@@ -1,13 +1,14 @@
 import React, { useEffect, useRef } from 'react';
 import { farmSound } from '../audio/soundEngine';
 import { nativeBridge } from '../bridge/nativeBridge';
-import { isSheepHouseItem, SHOP_ITEMS } from '../data/catalog';
+import { getObjectFootprint, isSheepHouseItem, SHOP_ITEMS } from '../data/catalog';
 import {
   drawAfterRainRainbow,
   drawCatHouseCozy,
   drawCatTreeTower,
   drawCollectibleFlower,
   drawContinuousGardenPaths,
+  drawCustomKnittedSweater,
   drawFarmBell,
   drawFenceSegment,
   drawGardenPlot,
@@ -21,6 +22,7 @@ import {
   drawSheepHouseAlpine,
   drawSheepHouseStraw,
   drawSheepMishapOverlay,
+  drawSleepMotes,
   drawStorybookPond,
   drawStylizedMeadowBackdrop,
   drawToolCursor,
@@ -35,14 +37,15 @@ import {
   preloadCoreSprites,
 } from '../graphics/assetLoader';
 import {
+  canPlaceObjectAt,
   computeSmartPath,
   dropAnimalAt,
-  type DropZonePreview,
   getActiveSeason,
   getActiveWeather,
   getNightFactor,
   inspectDropZoneAt,
   isInsidePond,
+  sanitizePilesAroundStructures,
   spawnWildFlower,
   uid,
 } from '../simulation/farmEngine';
@@ -115,15 +118,21 @@ export interface FarmCanvasProps {
   onClickObject: (obj: PlacedObject, screenX: number, screenY: number) => void;
   onShootingStarWish: () => void;
   onStateMutated: () => void;
+  onTickSimulation?: (dt: number) => void;
   onHoverInteractiveChange: (interactive: boolean) => void;
-  onPushToast: (msg: string) => void;
-  onExitPlaceBuildMode: () => void;
+  onPlaceBuildingFromBuildMode: (
+    itemId: string,
+    category: PlacedObject['category'],
+    nx: number,
+    ny: number,
+    keepPlacing: boolean
+  ) => string | null;
+  onStoreObjectToInventory: (obj: PlacedObject) => void;
   onAnimalDropped: (
     kind: 'sheep' | 'cat',
     id: string,
     outcome: ReturnType<typeof dropAnimalAt>
   ) => void;
-  dropHints: Record<DropZonePreview['kind'], string>;
 }
 
 const RAIN_LAYERS = [
@@ -157,11 +166,11 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
   onClickObject,
   onShootingStarWish,
   onStateMutated,
+  onTickSimulation,
   onHoverInteractiveChange,
-  onPushToast,
-  onExitPlaceBuildMode,
+  onPlaceBuildingFromBuildMode,
+  onStoreObjectToInventory,
   onAnimalDropped,
-  dropHints,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const particlesRef = useRef<Particle[]>([]);
@@ -169,6 +178,14 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
   const rainRef = useRef<RainDrop[]>([]);
   const splashesRef = useRef<RainSplash[]>([]);
   const snowRef = useRef<SnowFlake[]>([]);
+  const stormDebrisRef = useRef<
+    Array<{ x: number; y: number; vx: number; vy: number; rot: number; vrot: number; variant: number }>
+  >([]);
+  const stormFlashRef = useRef<{ alpha: number; cooldown: number }>({
+    alpha: 0,
+    cooldown: 9,
+  });
+  const clickAnimMapRef = useRef<Map<string, number>>(new Map());
   const shootingStarRef = useRef<{
     active: boolean;
     x: number;
@@ -253,11 +270,11 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     onClickObject,
     onShootingStarWish,
     onStateMutated,
+    onTickSimulation,
     onHoverInteractiveChange,
-    onPushToast,
-    onExitPlaceBuildMode,
+    onPlaceBuildingFromBuildMode,
+    onStoreObjectToInventory,
     onAnimalDropped,
-    dropHints,
   });
   livePropsRef.current = {
     occluded,
@@ -274,11 +291,11 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
     onClickObject,
     onShootingStarWish,
     onStateMutated,
+    onTickSimulation,
     onHoverInteractiveChange,
-    onPushToast,
-    onExitPlaceBuildMode,
+    onPlaceBuildingFromBuildMode,
+    onStoreObjectToInventory,
     onAnimalDropped,
-    dropHints,
   };
 
   const wakeInteractionRef = useRef<(() => void) | null>(null);
@@ -415,17 +432,37 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         }
       }
 
-      // 5. Check Placed Objects
+      // 5. Check Placed Objects (Interactive buildings & utilities ALWAYS take priority over decorative bushes/trees!)
       if (!hitWildFlower && !hitCat && !hitSheep && !hitGateId) {
-        const sortedObjs = [...st.objects].sort((a, b) => b.y - a.y);
+        const sortedObjs = [...st.objects].sort((a, b) => {
+          const aDecor =
+            a.itemId === 'decor_bush' ||
+            a.itemId === 'decor_tree' ||
+            a.itemId === 'decor_blossomTree'
+              ? 1
+              : 0;
+          const bDecor =
+            b.itemId === 'decor_bush' ||
+            b.itemId === 'decor_tree' ||
+            b.itemId === 'decor_blossomTree'
+              ? 1
+              : 0;
+          if (aDecor !== bDecor) return aDecor - bDecor;
+          return b.y - a.y;
+        });
         for (const obj of sortedObjs) {
           const cat = SHOP_ITEMS.find((i) => i.id === obj.itemId);
           if (!cat) continue;
-          const ow = Math.max(40, cat.widthRatio * W);
-          const oh = obj.itemId === 'gardenPlot' ? ow * 0.52 : ow * 0.95;
+          const ow = Math.max(obj.itemId === 'farmBell' ? 48 : 40, cat.widthRatio * W);
+          const oh =
+            obj.itemId === 'gardenPlot'
+              ? ow * 0.54
+              : obj.itemId === 'farmBell'
+              ? ow * 1.12
+              : ow * 0.95;
           const ox = obj.x * W;
           const oy = obj.y * H;
-          if (px >= ox - ow * 0.52 && px <= ox + ow * 0.52 && py >= oy - oh && py <= oy + 12) {
+          if (px >= ox - ow * 0.54 && px <= ox + ow * 0.54 && py >= oy - oh && py <= oy + 14) {
             hitObj = obj;
             break;
           }
@@ -554,24 +591,43 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       const hasPrecip =
         checkWeather === 'rain' || checkWeather === 'storm' || checkWeather === 'snow';
 
+      const hasActiveMotion =
+        st.sheep.some(
+          (s) =>
+            s.activity === 'walk' ||
+            s.activity === 'homing' ||
+            s.activity === 'zoomies' ||
+            s.activity === 'tag' ||
+            s.activity === 'swim' ||
+            s.hopTimer > 0
+        ) ||
+        st.cat?.pose === 'walk' ||
+        st.cat?.pose === 'puffed_flee' ||
+        st.cat?.pose === 'play';
+
       const targetIntervalMs = st.paused
         ? 500
         : recentlyInteracted
         ? 16
-        : hasPrecip
-        ? 33
+        : hasActiveMotion || hasPrecip
+        ? 24
         : checkNight
-        ? 65
-        : 38;
+        ? 45
+        : 32;
 
       if (nowMs - lastDrawTime < targetIntervalMs - 2) {
         scheduleNextFrame(Math.max(8, targetIntervalMs - (nowMs - lastDrawTime)));
         return;
       }
 
-      const dt = Math.min(0.08, (nowMs - lastTime) / 1000);
+      const dt = Math.min(0.065, (nowMs - lastTime) / 1000);
       lastTime = nowMs;
       lastDrawTime = nowMs;
+
+      // Frame-synchronized simulation step (eliminates 4 FPS timer stutter completely!)
+      if (!st.paused && renderRole !== 'wallpaper') {
+        lp.onTickSimulation?.(dt);
+      }
 
       // Smoothly decay animal carry tilt
       if (pointerRef.current.carriedAnimal) {
@@ -699,6 +755,30 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           nowMs,
           pondRipplesRef.current
         );
+
+        // Ground-Plane Weather Obstacles (Puddles, Snow Drifts & Leaf Piles)
+        // Drawn strictly on the ground layer BEFORE buildings & fences so they skirt around structures cleanly!
+        if (st.piles.length > 0) {
+          const sortedPiles = [...st.piles].sort((a, b) => a.y - b.y);
+          for (const p of sortedPiles) {
+            const py = p.y * H;
+            if (p.kind === 'puddle') {
+              drawRainPuddle(ctx, p.x * W, py, unitScale, p.amount, p.variant, isNight, nowMs);
+            } else {
+              const img = getSprite(
+                `${p.kind === 'leaves' ? 'leaves' : 'drift'}_${p.variant}.webp`
+              );
+              if (isReady(img)) {
+                const pw = 90 * unitScale * (0.45 + 0.55 * Math.max(0.1, p.amount));
+                const ph = (pw * img.naturalHeight) / img.naturalWidth;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0.3, p.amount) * (isNight ? 0.86 : 1);
+                ctx.drawImage(img, p.x * W - pw / 2, py - ph * 0.78, pw, ph);
+                ctx.restore();
+              }
+            }
+          }
+        }
       }
 
       if (!drawTerrainAndWorld && !drawSheepAndFx) {
@@ -728,30 +808,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 unitScale,
                 isNight
               ),
-          });
-        }
-
-        // Obstacles: Snow Drifts, Leaf Piles & Rain Puddles
-        for (const p of st.piles) {
-          const py = p.y * H;
-          drawables.push({
-            y: py,
-            draw: () => {
-              if (p.kind === 'puddle') {
-                drawRainPuddle(ctx, p.x * W, py, unitScale, p.amount, p.variant, isNight, nowMs);
-                return;
-              }
-              const img = getSprite(
-                `${p.kind === 'leaves' ? 'leaves' : 'drift'}_${p.variant}.webp`
-              );
-              if (!isReady(img)) return;
-              const pw = 92 * unitScale * (0.45 + 0.55 * Math.max(0.1, p.amount));
-              const ph = (pw * img.naturalHeight) / img.naturalWidth;
-              ctx.save();
-              ctx.globalAlpha = Math.max(0.3, p.amount) * (isNight ? 0.86 : 1);
-              ctx.drawImage(img, p.x * W - pw / 2, py - ph * 0.78, pw, ph);
-              ctx.restore();
-            },
           });
         }
 
@@ -786,8 +842,14 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           drawables.push({
             y: oy,
             draw: () => {
-              const animRem = obj.animUntil && obj.animUntil > nowMs ? obj.animUntil - nowMs : 0;
-              const bounce = animRem > 0 ? Math.sin((animRem / 700) * Math.PI * 3) * 0.045 : 0;
+              const until = clickAnimMapRef.current.get(obj.id) ?? 0;
+              const animRem = until > nowMs ? Math.min(1100, until - nowMs) : 0;
+              const bounce =
+                obj.category === 'decor'
+                  ? 0
+                  : animRem > 0
+                  ? Math.sin((animRem / 620) * Math.PI * 2) * 0.032
+                  : 0;
 
               if (obj.itemId === 'waterTrough') {
                 drawWaterTrough(
@@ -920,11 +982,13 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               const dw = cat.widthRatio * W * (1 + bounce);
               const dh = (dw * img.naturalHeight) / img.naturalWidth;
 
-              // Subtle gentle tree wind sway!
+              // Calm subtle tree breeze sway (bushes & lanterns stay 100% grounded and still!)
               const treeSway =
                 !st.paused &&
                 (obj.itemId === 'decor_tree' || obj.itemId === 'decor_blossomTree')
-                  ? Math.sin(nowMs / 1600 + obj.x * 9) * 0.018
+                  ? weather === 'storm'
+                    ? Math.sin(nowMs / 430 + obj.x * 9) * 0.028
+                    : Math.sin(nowMs / 2600 + obj.x * 9) * 0.005
                   : 0;
 
               ctx.save();
@@ -1051,27 +1115,15 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 (cat.bandageTimer ?? 0) > 0
               );
 
-              if (st.settings.showMoodBubbles && cat.moodBubble) {
-                const by = cy - 42 * unitScale - liftY;
-                ctx.save();
-                ctx.fillStyle = '#FBF8F1';
-                ctx.strokeStyle = '#3A2F2A';
-                ctx.lineWidth = 1.6;
-                ctx.beginPath();
-                ctx.roundRect(cx - 18 * unitScale, by - 10 * unitScale, 36 * unitScale, 20 * unitScale, 9 * unitScale);
-                ctx.fill();
-                ctx.stroke();
-                ctx.fillStyle = '#D65B66';
-                ctx.font = `700 ${Math.round(11.5 * unitScale)}px Nunito, sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(cat.moodBubble, cx, by + 0.5);
-                ctx.restore();
-              } else if (st.settings.showNamesOnHover && pointerRef.current.hoveredCat && !isCatLifted) {
-                const ny = cy - 40 * unitScale;
+              if (!isCatLifted && cat.pose === 'sleep') {
+                drawSleepMotes(ctx, cx + cat.dir * 8 * unitScale, cy - 28 * unitScale, unitScale * 0.88, nowMs);
+              }
+
+              if (st.settings.showNamesOnHover && pointerRef.current.hoveredCat && !isCatLifted) {
+                const ny = cy - 38 * unitScale;
                 ctx.save();
                 ctx.font = `700 ${Math.round(12.5 * unitScale)}px Nunito, sans-serif`;
-                const label = `🐾 ${cat.name}`;
+                const label = cat.name;
                 const tw = ctx.measureText(label).width;
                 const pw = tw + 16 * unitScale;
                 const ph = 21 * unitScale;
@@ -1131,7 +1183,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 pose = 'happy';
               }
 
-              const { img, syntheticWalkBob, scaleFactor } = getSheepSprite(
+              const { img, syntheticWalkBob, scaleFactor, needsSweaterOverlay } = getSheepSprite(
                 sh.color,
                 isLamb,
                 sh.wool,
@@ -1141,13 +1193,25 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               );
               if (!isReady(img)) return;
 
+              const isSheared = !isLamb && sh.wool < 28;
+              const isGrazing = pose === 'graze0' || pose === 'graze1';
+              const isDrinking = !isLifted && sh.activity === 'drink';
+              const isEating = !isLifted && sh.activity === 'graze';
+              const needsHelp = sh.food < 18 || sh.water < 18 || sh.health < 45;
+
               const baseW = 0.072 * W * depth * scaleFactor;
               const baseH = (baseW * img.naturalHeight) / img.naturalWidth;
               const sx = sh.x * W;
-              const shakeX =
-                !st.paused && !isLifted && (sh.shakeTimer ?? 0) > 0
-                  ? Math.sin(nowMs / 28) * 3.4 * unitScale
+              const mishapWiggle =
+                !st.paused && !isLifted && sh.mishap
+                  ? Math.sin(nowMs / 90) *
+                    (Math.sin(nowMs / 650 + sh.x * 7) > 0.35 ? 2.1 : 0.45) *
+                    unitScale
                   : 0;
+              const shakeX =
+                (!st.paused && !isLifted && (sh.shakeTimer ?? 0) > 0
+                  ? Math.sin(nowMs / 28) * 3.4 * unitScale
+                  : 0) + mishapWiggle;
               const liftOffset = isLifted
                 ? (26 + Math.sin(nowMs / 130) * 2.5) * unitScale
                 : sh.hopTimer > 0
@@ -1172,6 +1236,67 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 });
               }
 
+              // Expressive Drinking & Eating Particle Animations at the muzzle!
+              const muzzleX = sx + sh.dir * baseW * (isLamb ? 0.26 : 0.36);
+              const muzzleY = sy - baseH * (isLamb ? 0.22 : 0.28);
+              if (!st.paused && isDrinking) {
+                if (Math.random() < 0.14) {
+                  spawnParticle({
+                    kind: 'drop',
+                    x: muzzleX + (Math.random() - 0.5) * 6 * unitScale,
+                    y: muzzleY + 4 * unitScale,
+                    vx: sh.dir * (10 + Math.random() * 18),
+                    vy: -38 - Math.random() * 24,
+                    rot: 0,
+                    vrot: 0,
+                    life: 0.42,
+                    variant: 0,
+                  });
+                }
+              } else if (!st.paused && isEating) {
+                if (Math.random() < 0.12) {
+                  const nearFeeder = st.objects.some(
+                    (o) =>
+                      o.itemId === 'hayFeeder' &&
+                      Math.hypot(o.x - sh.x, o.y - sh.y) < 0.085
+                  );
+                  spawnParticle({
+                    kind: 'petal',
+                    x: muzzleX + (Math.random() - 0.5) * 7 * unitScale,
+                    y: muzzleY + 4 * unitScale,
+                    vx: sh.dir * (8 + Math.random() * 18),
+                    vy: -26 - Math.random() * 18,
+                    rot: Math.random() * 3,
+                    vrot: (Math.random() - 0.5) * 7,
+                    life: 0.45,
+                    variant: 0,
+                    color: nearFeeder ? '#E8C35A' : '#8FBD68',
+                  });
+                }
+              }
+
+              // Wordless ground attention ring if sheep is stuck in a mishap or hungry/thirsty
+              if ((sh.mishap || needsHelp) && !isLifted) {
+                const pulse = 0.92 + Math.sin(nowMs / 240) * 0.08;
+                ctx.save();
+                ctx.strokeStyle = sh.mishap
+                  ? 'rgba(218, 108, 66, 0.58)'
+                  : 'rgba(230, 168, 72, 0.50)';
+                ctx.lineWidth = 2 * unitScale;
+                ctx.beginPath();
+                ctx.ellipse(
+                  sx,
+                  sy - 2 * unitScale,
+                  baseW * 0.45 * pulse,
+                  baseW * 0.14 * pulse,
+                  0,
+                  0,
+                  Math.PI * 2
+                );
+                ctx.stroke();
+                ctx.restore();
+              }
+
               if (lp.selectedSheepId === sh.id && !isLifted) {
                 ctx.save();
                 ctx.strokeStyle = '#E6B64E';
@@ -1182,7 +1307,28 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 ctx.restore();
               }
 
-              // Ground shadow (or buoyant water ripples while swimming in the lagoon!)
+              // Water sip ripple ring right under muzzle while drinking!
+              if (isDrinking) {
+                const sipPhase = (nowMs / 650) % 1;
+                ctx.save();
+                ctx.strokeStyle = `rgba(144, 198, 236, ${(0.65 * (1 - sipPhase)).toFixed(2)})`;
+                ctx.lineWidth = 1.4 * unitScale;
+                ctx.beginPath();
+                ctx.ellipse(
+                  muzzleX,
+                  sy - 2 * unitScale,
+                  (4 + sipPhase * 12) * unitScale,
+                  (1.8 + sipPhase * 4.5) * unitScale,
+                  0,
+                  0,
+                  Math.PI * 2
+                );
+                ctx.stroke();
+                ctx.restore();
+              }
+
+              // Ground shadow: sheep_*.webp ALREADY includes a crisp baked hatched shadow,
+              // so ONLY draw a separate ground shadow when the sheep is lifted into the air!
               if (isSwimming) {
                 if (!st.paused && Math.random() < 0.04 && pondRipplesRef.current.length < 14) {
                   pondRipplesRef.current.push({ x: sx, y: sy, age: 0 });
@@ -1203,17 +1349,16 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 );
                 ctx.stroke();
                 ctx.restore();
-              } else if (hatchPattern) {
-                const shadowScale = isLifted ? 0.68 : 1.0;
+              } else if (isLifted && hatchPattern) {
                 ctx.save();
-                ctx.globalAlpha = isLifted ? 0.55 : 1.0;
+                ctx.globalAlpha = 0.52;
                 ctx.fillStyle = hatchPattern;
                 ctx.beginPath();
                 ctx.ellipse(
                   sx,
                   sy - 1 * unitScale,
-                  baseW * 0.36 * shadowScale,
-                  baseW * 0.1 * shadowScale,
+                  baseW * 0.36 * 0.68,
+                  baseW * 0.1 * 0.68,
                   0,
                   0,
                   Math.PI * 2
@@ -1222,10 +1367,18 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 ctx.restore();
               }
 
-              // Subtle breathing squash-and-stretch
+              // Subtle breathing, sipping & chewing motion
               const breath =
                 !st.paused && !isLifted && (sh.activity === 'idle' || sh.activity === 'sleep')
                   ? Math.sin(nowMs / 680 + sh.x * 10) * 0.014
+                  : !st.paused && isEating
+                  ? Math.sin(nowMs / 145 + sh.x * 7) * 0.02
+                  : 0;
+              const feedPitch =
+                !st.paused && isDrinking
+                  ? Math.sin(nowMs / 180) * 0.068
+                  : !st.paused && isEating
+                  ? Math.sin(nowMs / 145) * 0.042
                   : 0;
               const swimBob = isSwimming ? Math.sin(nowMs / 210) * 3.2 * unitScale : 0;
 
@@ -1236,25 +1389,40 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 ctx.rotate(carried.tilt);
               }
               if (sh.dir < 0) ctx.scale(-1, 1);
+              if (feedPitch !== 0) ctx.rotate(feedPitch);
               if (breath !== 0) ctx.scale(1 + breath, 1 - breath);
 
-              // Submerge lower legs beneath the blue lagoon surface when swimming!
+              // Submerge lower legs when swimming, or clip baked ground shadow when lifted into the air!
               if (isSwimming) {
                 ctx.beginPath();
                 ctx.rect(-baseW * 0.7, -baseH * 1.3, baseW * 1.4, baseH * 1.08);
+                ctx.clip();
+              } else if (isLifted) {
+                ctx.beginPath();
+                ctx.rect(-baseW * 0.7, -baseH * 1.25, baseW * 1.4, baseH * 1.08);
                 ctx.clip();
               }
 
               ctx.drawImage(img, -baseW * 0.48, -baseH * 0.9, baseW, baseH);
 
-              // Draw Cute White Vet Bandage if recently checked by the Vet!
-              if ((sh.bandageTimer ?? 0) > 0) {
-                drawSheepBandage(ctx, baseW, baseH, unitScale * depth);
+              // Custom Fair-Isle knitted sweater overlay for colored/walking/grazing adult sheep!
+              if (needsSweaterOverlay && sh.sweater && !isLamb) {
+                drawCustomKnittedSweater(ctx, sh.sweater, baseW, baseH, isSheared);
               }
 
-              // Draw Wearable Outfit / Accessory directly on the sheep!
+              // Draw Cute White Vet Bandage if recently checked by the Vet!
+              if ((sh.bandageTimer ?? 0) > 0) {
+                drawSheepBandage(ctx, baseW, baseH, unitScale * depth, isLamb, isSheared);
+              }
+
+              // Draw Pixel-Accurate Age-Fitted Wearable Outfit / Accessory directly on the sheep!
               if (sh.accessory && sh.activity !== 'sleep') {
-                drawSheepAccessory(ctx, sh.accessory, baseW, baseH, unitScale * depth);
+                drawSheepAccessory(ctx, sh.accessory, baseW, baseH, unitScale * depth, {
+                  isLamb,
+                  isSheared,
+                  isGrazing,
+                  nowMs,
+                });
               }
 
               // Draw Cozy Mishap Visual Overlay (burrs, bush twigs, mud drops, sniffle)
@@ -1274,75 +1442,18 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 ctx.restore();
               }
 
-              const needsHelp = sh.food < 18 || sh.water < 18 || sh.health < 45;
-              const isHovered = pointerRef.current.hoveredSheepId === sh.id;
-
-              if (sh.mishap && !isLifted) {
-                const bx = sx;
-                const pulse = Math.sin(nowMs / 180) * 2.2 * unitScale;
-                const by = sy - baseH * 1.02 - liftOffset + pulse;
-                ctx.save();
-                ctx.fillStyle = '#FFF2DF';
-                ctx.strokeStyle = '#C85A2E';
-                ctx.lineWidth = 2 * unitScale;
-                ctx.beginPath();
-                ctx.roundRect(
-                  bx - 19 * unitScale,
-                  by - 12 * unitScale,
-                  38 * unitScale,
-                  24 * unitScale,
-                  11 * unitScale
+              // Peaceful wordless rising dream motes while sleeping outdoors!
+              if (!isLifted && sh.activity === 'sleep') {
+                drawSleepMotes(
+                  ctx,
+                  sx + sh.dir * baseW * 0.18,
+                  sy - baseH * (isLamb ? 0.52 : 0.66),
+                  unitScale * depth * (isLamb ? 0.82 : 1),
+                  nowMs
                 );
-                ctx.fill();
-                ctx.stroke();
-                ctx.fillStyle = '#9E3D16';
-                ctx.font = `800 ${Math.round(12.5 * unitScale)}px Nunito, sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(sh.moodBubble ?? '!', bx, by + 0.5);
-                ctx.restore();
-              } else if (needsHelp && !isLifted) {
-                const bx = sx;
-                const by = sy - baseH * 0.96 - liftOffset;
-                ctx.save();
-                ctx.fillStyle = '#E57A3C';
-                ctx.strokeStyle = '#3A2F2A';
-                ctx.lineWidth = 1.8;
-                ctx.beginPath();
-                ctx.arc(bx, by, 10 * unitScale, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.stroke();
-                ctx.fillStyle = '#FFF';
-                ctx.font = `800 ${Math.round(13 * unitScale)}px Nunito, sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText('!', bx, by + 0.5);
-                ctx.restore();
-              } else if (st.settings.showMoodBubbles && sh.moodBubble && !isLifted) {
-                const bx = sx;
-                const by = sy - baseH * 0.98 - liftOffset;
-                ctx.save();
-                ctx.fillStyle = '#FBF8F1';
-                ctx.strokeStyle = '#3A2F2A';
-                ctx.lineWidth = 1.7;
-                ctx.beginPath();
-                ctx.roundRect(
-                  bx - 16 * unitScale,
-                  by - 11 * unitScale,
-                  32 * unitScale,
-                  22 * unitScale,
-                  10 * unitScale
-                );
-                ctx.fill();
-                ctx.stroke();
-                ctx.fillStyle =
-                  sh.moodBubble === '♥' || sh.moodBubble === '✚' ? '#D65B66' : '#3A2F2A';
-                ctx.font = `700 ${Math.round(12 * unitScale)}px Nunito, sans-serif`;
-                ctx.textAlign = 'center';
-                ctx.textBaseline = 'middle';
-                ctx.fillText(sh.moodBubble, bx, by + 0.5);
-                ctx.restore();
               }
+
+              const isHovered = pointerRef.current.hoveredSheepId === sh.id;
 
               if (
                 st.settings.showNamesOnHover &&
@@ -1350,7 +1461,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 lp.selectedSheepId !== sh.id &&
                 !isLifted
               ) {
-                const ny = sy - baseH * 0.98 - liftOffset - (sh.moodBubble ? 24 * unitScale : 0);
+                const ny = sy - baseH * (isLamb ? 0.72 : 0.88) - liftOffset;
                 ctx.save();
                 ctx.font = `700 ${Math.round(13 * unitScale)}px Nunito, sans-serif`;
                 const tw = ctx.measureText(sh.name).width;
@@ -1482,7 +1593,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           }
         }
 
-        // ── 6. Build Mode Ghost Preview & Animal Drag-and-Drop Zone Highlight ──
+        // ── 6. Build Mode Ghost Preview & Animal Drag-and-Drop Zone Highlight (Zero Text Labels!) ──
         const ptr = pointerRef.current;
         if (ptr.carriedAnimal?.active) {
           const dropNx = Math.min(0.86, Math.max(0.14, ptr.x / W));
@@ -1513,26 +1624,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             ctx.fill();
             ctx.stroke();
             ctx.setLineDash([]);
-
-            const hintText = lp.dropHints[zone.kind];
-            if (hintText) {
-              ctx.font = `800 ${Math.round(12.5 * unitScale)}px Nunito, sans-serif`;
-              const tw = ctx.measureText(hintText).width;
-              const pw = tw + 18 * unitScale;
-              const ph = 24 * unitScale;
-              const hy = ptr.y - 54 * unitScale;
-              ctx.fillStyle = zone.kind === 'cat_water' ? '#FFF0EE' : '#FFFDF5';
-              ctx.strokeStyle = '#3A2F2A';
-              ctx.lineWidth = 1.8 * unitScale;
-              ctx.beginPath();
-              ctx.roundRect(ptr.x - pw / 2, hy - ph / 2, pw, ph, 999);
-              ctx.fill();
-              ctx.stroke();
-              ctx.fillStyle = '#3A2F2A';
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(hintText, ptr.x, hy + 0.5);
-            }
             ctx.restore();
           }
         }
@@ -1541,35 +1632,58 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           if (curBuild.kind === 'place') {
             const cat = SHOP_ITEMS.find((i) => i.id === curBuild.itemId);
             if (cat) {
+              const placeNx = Math.min(0.9, Math.max(0.1, ptr.x / W));
+              const placeNy = Math.min(0.93, Math.max(0.24, ptr.y / H));
+              const validSpot = canPlaceObjectAt(st, curBuild.itemId, placeNx, placeNy);
+              const fp = getObjectFootprint(curBuild.itemId);
+              const gx = placeNx * W;
+              const gy = placeNy * H;
+
               ctx.save();
-              ctx.globalAlpha = 0.7;
+              ctx.fillStyle = validSpot
+                ? 'rgba(118, 176, 98, 0.24)'
+                : 'rgba(224, 90, 80, 0.28)';
+              ctx.strokeStyle = validSpot ? '#578E4A' : '#D45348';
+              ctx.lineWidth = 2 * unitScale;
+              ctx.setLineDash([5 * unitScale, 4 * unitScale]);
+              ctx.beginPath();
+              ctx.ellipse(gx, gy - 2 * unitScale, fp.rx * W, fp.ry * H, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+              ctx.setLineDash([]);
+
+              ctx.globalAlpha = validSpot ? 0.78 : 0.44;
               if (curBuild.itemId === 'waterTrough') {
-                drawWaterTrough(ctx, ptr.x, ptr.y, unitScale, 80, false, false);
+                drawWaterTrough(ctx, gx, gy, unitScale, 80, false, false);
               } else if (curBuild.itemId === 'hayFeeder') {
-                drawHayFeeder(ctx, ptr.x, ptr.y, unitScale, 12, false);
+                drawHayFeeder(ctx, gx, gy, unitScale, 12, false);
               } else if (curBuild.itemId === 'farmBell') {
-                drawFarmBell(ctx, ptr.x, ptr.y, unitScale, 0, false);
+                drawFarmBell(ctx, gx, gy, unitScale, 0, false);
               } else if (curBuild.itemId === 'gardenPlot') {
-                drawGardenPlot(ctx, ptr.x, ptr.y, unitScale, undefined, false, nowMs);
+                drawGardenPlot(ctx, gx, gy, unitScale, undefined, false, nowMs);
               } else if (curBuild.itemId === 'catHouseCozy') {
-                drawCatHouseCozy(ctx, ptr.x, ptr.y, unitScale, season, isNight, nowMs, false);
+                drawCatHouseCozy(ctx, gx, gy, unitScale, season, isNight, nowMs, false);
               } else if (curBuild.itemId === 'catTreeTower') {
-                drawCatTreeTower(ctx, ptr.x, ptr.y, unitScale, season, isNight, nowMs, false);
+                drawCatTreeTower(ctx, gx, gy, unitScale, season, isNight, nowMs, false);
               } else if (curBuild.itemId === 'sheepHouseStraw') {
-                drawSheepHouseStraw(ctx, ptr.x, ptr.y, unitScale, season, isNight, nowMs, null);
+                drawSheepHouseStraw(ctx, gx, gy, unitScale, season, isNight, nowMs, null);
               } else if (curBuild.itemId === 'sheepHouseAlpine') {
-                drawSheepHouseAlpine(ctx, ptr.x, ptr.y, unitScale, season, isNight, nowMs, null);
+                drawSheepHouseAlpine(ctx, gx, gy, unitScale, season, isNight, nowMs, null);
               } else if (curBuild.itemId === 'vetClinic') {
-                drawVetClinic(ctx, ptr.x, ptr.y, unitScale, season, isNight, nowMs);
+                drawVetClinic(ctx, gx, gy, unitScale, season, isNight, nowMs);
               } else {
                 const img =
                   curBuild.category === 'building'
                     ? getHouseSprite(curBuild.itemId, season, isNight)
+                    : curBuild.itemId === 'decor_tree' ||
+                      curBuild.itemId === 'decor_blossomTree' ||
+                      curBuild.itemId === 'decor_bush'
+                    ? getDecorSprite(curBuild.itemId, season)
                     : getSprite(cat.spriteKey);
                 if (isReady(img)) {
                   const dw = cat.widthRatio * W;
                   const dh = (dw * img.naturalHeight) / img.naturalWidth;
-                  ctx.drawImage(img, ptr.x - dw / 2, ptr.y - dh * 0.94, dw, dh);
+                  ctx.drawImage(img, gx - dw / 2, gy - dh * 0.94, dw, dh);
                 }
               }
               ctx.restore();
@@ -1593,18 +1707,134 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           }
         }
 
-        // ── 7. Weather FX: Rain, Snow & Night Fireflies ──
-        if (!st.paused && (weather === 'rain' || weather === 'storm')) {
-          ctx.fillStyle =
-            weather === 'storm' ? 'rgba(42, 50, 84, 0.22)' : 'rgba(60, 72, 110, 0.12)';
+        // ── 7. Weather FX: Seasonal & Time-of-Day Storms, Rain, Snow & Night Fireflies ──
+        const isDuskOrDawn = nightFactor >= 0.22 && nightFactor <= 0.62;
+        const isWinterStorm = weather === 'storm' && season === 'winter';
+
+        if (!st.paused && weather === 'storm') {
+          // Distinct Storm Sky Atmosphere per Season AND Time of Day (Day / Dusk / Night)!
+          let stormWash = 'rgba(46, 58, 86, 0.20)';
+          if (season === 'winter') {
+            stormWash = isNight
+              ? 'rgba(34, 52, 88, 0.26)'
+              : isDuskOrDawn
+              ? 'rgba(92, 82, 122, 0.22)'
+              : 'rgba(176, 198, 222, 0.24)';
+          } else if (season === 'autumn') {
+            stormWash = isNight
+              ? 'rgba(40, 36, 62, 0.26)'
+              : isDuskOrDawn
+              ? 'rgba(104, 68, 56, 0.22)'
+              : 'rgba(84, 74, 64, 0.19)';
+          } else if (season === 'spring') {
+            stormWash = isNight
+              ? 'rgba(36, 54, 78, 0.24)'
+              : isDuskOrDawn
+              ? 'rgba(94, 74, 108, 0.20)'
+              : 'rgba(66, 90, 96, 0.17)';
+          } else {
+            stormWash = isNight
+              ? 'rgba(26, 36, 68, 0.28)'
+              : isDuskOrDawn
+              ? 'rgba(82, 62, 98, 0.23)'
+              : 'rgba(46, 60, 84, 0.21)';
+          }
+          ctx.fillStyle = stormWash;
           ctx.fillRect(0, 0, W, H);
+
+          // Summer Storm: gentle distant horizon sheet-lightning shimmer
+          if (season === 'summer') {
+            const fl = stormFlashRef.current;
+            if (fl.alpha > 0) {
+              fl.alpha = Math.max(0, fl.alpha - dt * 0.55);
+              ctx.fillStyle = isNight
+                ? `rgba(210, 224, 255, ${fl.alpha.toFixed(3)})`
+                : `rgba(255, 252, 235, ${(fl.alpha * 0.75).toFixed(3)})`;
+              ctx.fillRect(0, 0, W, H);
+            } else {
+              fl.cooldown -= dt;
+              if (fl.cooldown <= 0) {
+                fl.alpha = 0.16;
+                fl.cooldown = 11 + Math.random() * 12;
+              }
+            }
+          }
+
+          // Autumn Storm (blowing autumn leaves) & Spring Storm (blowing blossom petals)
+          if (season === 'autumn' || season === 'spring') {
+            const targetCount = season === 'autumn' ? 24 : 22;
+            while (stormDebrisRef.current.length < targetCount) {
+              stormDebrisRef.current.push({
+                x: Math.random() * (W + 120),
+                y: Math.random() * H,
+                vx: -(190 + Math.random() * 130) * unitScale,
+                vy: (65 + Math.random() * 75) * unitScale,
+                rot: Math.random() * Math.PI * 2,
+                vrot: (Math.random() - 0.5) * 6,
+                variant: Math.floor(Math.random() * 3),
+              });
+            }
+            for (const db of stormDebrisRef.current) {
+              db.x += db.vx * dt;
+              db.y += (db.vy + Math.sin(nowMs / 280 + db.variant) * 28) * dt;
+              db.rot += db.vrot * dt;
+              if (db.x < -40 || db.y > H + 30) {
+                db.x = W + 20 + Math.random() * 120;
+                db.y = -20 + Math.random() * H * 0.65;
+              }
+              ctx.save();
+              ctx.translate(db.x, db.y);
+              ctx.rotate(db.rot);
+              if (season === 'autumn') {
+                const lImg = getSprite(`leaf_${db.variant % 3}.webp`);
+                if (isReady(lImg)) {
+                  const s = 21 * unitScale;
+                  ctx.globalAlpha = isNight ? 0.78 : 0.92;
+                  ctx.drawImage(
+                    lImg,
+                    -s / 2,
+                    -s / 2,
+                    s,
+                    (s * lImg.naturalHeight) / lImg.naturalWidth
+                  );
+                }
+              } else {
+                ctx.globalAlpha = isNight ? 0.76 : 0.9;
+                ctx.fillStyle = db.variant === 0 ? '#FAD0DE' : db.variant === 1 ? '#FFF7FA' : '#F4A9C2';
+                ctx.strokeStyle = 'rgba(58, 47, 42, 0.55)';
+                ctx.lineWidth = 1 * unitScale;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 5.5 * unitScale, 3.2 * unitScale, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
+          } else {
+            stormDebrisRef.current = [];
+          }
+        } else {
+          stormDebrisRef.current = [];
+        }
+
+        if (!st.paused && (weather === 'rain' || (weather === 'storm' && !isWinterStorm))) {
+          if (weather === 'rain') {
+            ctx.fillStyle = isNight
+              ? 'rgba(34, 46, 82, 0.16)'
+              : isDuskOrDawn
+              ? 'rgba(78, 70, 106, 0.14)'
+              : 'rgba(60, 72, 110, 0.11)';
+            ctx.fillRect(0, 0, W, H);
+          }
+          const slant = weather === 'storm' ? 0.28 : RAIN_SLANT;
+          const speedMul = weather === 'storm' ? 1.24 : 1.0;
           const densityScale = Math.max(0.5, W / 1200);
           if (rainRef.current.length === 0) {
             RAIN_LAYERS.forEach((l, L) => {
               for (let i = 0; i < l.n * densityScale; i++) {
                 rainRef.current.push({
                   layer: L,
-                  x: Math.random() * (W + H * RAIN_SLANT),
+                  x: Math.random() * (W + H * slant),
                   y: Math.random() * H,
                   len: l.len[0] + Math.random() * (l.len[1] - l.len[0]),
                   v: l.v[0] + Math.random() * (l.v[1] - l.v[0]),
@@ -1619,8 +1849,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             ctx.beginPath();
             for (const d of rainRef.current) {
               if (d.layer !== L) continue;
-              d.y += d.v * dt;
-              d.x -= d.v * dt * RAIN_SLANT;
+              const dv = d.v * speedMul;
+              d.y += dv * dt;
+              d.x -= dv * dt * slant;
               if (d.y - d.len > H || d.x < -20) {
                 if (L > 0 && splashesRef.current.length < 55 && Math.random() < 0.45) {
                   splashesRef.current.push({
@@ -1629,11 +1860,11 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                     t: 0,
                   });
                 }
-                d.x = Math.random() * (W + H * RAIN_SLANT);
+                d.x = Math.random() * (W + H * slant);
                 d.y = -Math.random() * 40;
               }
               ctx.moveTo(d.x, d.y);
-              ctx.lineTo(d.x + d.len * RAIN_SLANT, d.y - d.len);
+              ctx.lineTo(d.x + d.len * slant, d.y - d.len);
             }
             ctx.stroke();
           });
@@ -1652,14 +1883,14 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
           splashesRef.current = [];
         }
 
-        if (!st.paused && weather === 'snow') {
-          const densityScale = Math.max(0.5, W / 1200);
+        if (!st.paused && (weather === 'snow' || isWinterStorm)) {
+          const densityScale = Math.max(0.5, W / 1200) * (isWinterStorm ? 1.45 : 1);
           if (snowRef.current.length === 0) {
             SNOW_LAYERS.forEach((l, L) => {
               for (let i = 0; i < l.n * densityScale; i++) {
                 snowRef.current.push({
                   layer: L,
-                  x: Math.random() * (W + 40) - 20,
+                  x: Math.random() * (W + 140) - 20,
                   y: Math.random() * H,
                   r: l.r[0] + Math.random() * (l.r[1] - l.r[0]),
                   v: l.v[0] + Math.random() * (l.v[1] - l.v[0]),
@@ -1668,6 +1899,31 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               }
             });
           }
+          // Winter Storm: sweeping translucent blizzard frost-wind ribbons!
+          if (isWinterStorm) {
+            ctx.save();
+            ctx.strokeStyle = isNight
+              ? 'rgba(210, 228, 250, 0.16)'
+              : 'rgba(255, 255, 255, 0.28)';
+            ctx.lineWidth = 2.2 * unitScale;
+            ctx.lineCap = 'round';
+            for (let wIdx = 0; wIdx < 7; wIdx++) {
+              const prog = ((nowMs / 1500 + wIdx * 0.17) % 1);
+              const wx = W * (1.15 - prog * 1.35);
+              const wy = H * (0.16 + ((wIdx * 37) % 72) / 100) + prog * 65 * unitScale;
+              ctx.beginPath();
+              ctx.moveTo(wx, wy);
+              ctx.quadraticCurveTo(
+                wx - 48 * unitScale,
+                wy + 10 * unitScale,
+                wx - 96 * unitScale,
+                wy + 26 * unitScale
+              );
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
           SNOW_LAYERS.forEach((l, L) => {
             ctx.fillStyle = `rgba(255, 255, 255, ${l.a})`;
             ctx.strokeStyle = `rgba(120, 140, 170, ${l.a * 0.42})`;
@@ -1675,12 +1931,18 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             ctx.beginPath();
             for (const f of snowRef.current) {
               if (f.layer !== L) continue;
-              f.ph += dt * 1.3;
-              f.y += f.v * dt;
-              f.x += (Math.sin(f.ph) * 9 - 6) * dt;
-              if (f.y - f.r > H || f.x < -12) {
-                f.x = Math.random() * (W + 40) - 20;
-                f.y = -6;
+              f.ph += dt * (isWinterStorm ? 3.2 : 1.3);
+              const vy = f.v * (isWinterStorm ? 3.8 : 1.0);
+              const vx = isWinterStorm
+                ? -195 - L * 48 + Math.sin(f.ph) * 24
+                : Math.sin(f.ph) * 9 - 6;
+              f.y += vy * dt;
+              f.x += vx * dt;
+              if (f.y - f.r > H || f.x < -24) {
+                f.x = isWinterStorm
+                  ? Math.random() * (W + 260)
+                  : Math.random() * (W + 40) - 20;
+                f.y = isWinterStorm && Math.random() < 0.35 ? Math.random() * H * 0.6 : -6;
               }
               ctx.moveTo(f.x + f.r, f.y);
               ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
@@ -1794,15 +2056,9 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             ctx.strokeStyle = '#3A2F2A';
             ctx.lineWidth = 2;
             ctx.beginPath();
-            ctx.arc(0, 0, 11 * unitScale, 0, Math.PI * 2);
+            ctx.arc(0, 0, 10 * unitScale, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
-            if (p.text) {
-              ctx.fillStyle = '#3A2F2A';
-              ctx.font = `800 ${Math.round(14 * unitScale)}px Grandstander, sans-serif`;
-              ctx.textAlign = 'center';
-              ctx.fillText(p.text, 0, -16 * unitScale);
-            }
           } else if (p.kind === 'wool') {
             ctx.fillStyle = '#FBF8F1';
             ctx.strokeStyle = '#3A2F2A';
@@ -1811,18 +2067,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             ctx.arc(0, 0, 7 * unitScale, 0, Math.PI * 2);
             ctx.fill();
             ctx.stroke();
-            if (p.text) {
-              ctx.fillStyle = '#FBF8F1';
-              ctx.beginPath();
-              ctx.roundRect(-34, -34, 68, 22, 999);
-              ctx.fill();
-              ctx.stroke();
-              ctx.fillStyle = '#3A2F2A';
-              ctx.font = `700 12px Nunito, sans-serif`;
-              ctx.textAlign = 'center';
-              ctx.textBaseline = 'middle';
-              ctx.fillText(p.text, 0, -23);
-            }
           } else if (p.kind === 'smoke') {
             ctx.fillStyle = 'rgba(218, 214, 206, 0.85)';
             ctx.beginPath();
@@ -1942,8 +2186,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 lp.onRescueSheep(sh.id);
               } else {
                 sh.hopTimer = 0.52;
-                sh.moodBubble = '♥';
-                sh.moodBubbleTimer = 2.2;
               }
             }
           }
@@ -1961,7 +2203,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
               vrot: 0,
               life: 1.35,
               variant: 0,
-              text: '+2',
             });
           } else if (Math.random() < 0.13) {
             // Rarer, more special chance to uncover a seasonal flower beneath cleared pile!
@@ -2134,9 +2375,14 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       if (ptr.draggingObjId && ptr.down) {
         const obj = st.objects.find((o) => o.id === ptr.draggingObjId);
         if (obj) {
-          obj.x = Math.min(0.95, Math.max(0.05, x / W));
-          obj.y = Math.min(0.95, Math.max(0.22, y / H));
-          lp.onStateMutated();
+          const candX = Math.min(0.9, Math.max(0.1, x / W));
+          const candY = Math.min(0.93, Math.max(0.24, y / H));
+          if (canPlaceObjectAt(st, obj.itemId, candX, candY, obj.id)) {
+            obj.x = candX;
+            obj.y = candY;
+            sanitizePilesAroundStructures(st);
+            lp.onStateMutated();
+          }
         }
         return;
       }
@@ -2223,37 +2469,17 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
 
       // Build Mode handling
       if (curBuild.kind === 'place') {
-        const cat = SHOP_ITEMS.find((i) => i.id === curBuild.itemId);
-        if (cat) {
-          if (st.coins < cat.priceCoins) {
-            lp.onPushToast('Not enough coins!');
-            return;
-          }
-          st.coins -= cat.priceCoins;
-          st.objects.push({
-            id: uid('obj'),
-            itemId: cat.id,
-            category: cat.category,
-            x: Math.min(0.92, Math.max(0.08, x / W)),
-            y: Math.min(0.93, Math.max(0.24, y / H)),
-            supply: cat.id === 'waterTrough' ? 90 : cat.id === 'hayFeeder' ? 12 : undefined,
-            pendingCoins: cat.id === 'tradingPost' ? 3 : undefined,
-            coinAccumSec: 0,
-            gardenSlots:
-              cat.id === 'gardenPlot'
-                ? [
-                    { flowerId: null, growth: 0, watered: false },
-                    { flowerId: null, growth: 0, watered: false },
-                    { flowerId: null, growth: 0, watered: false },
-                  ]
-                : undefined,
-            animUntil: performance.now() + 700,
-          });
-          farmSound.chime();
-          lp.onStateMutated();
-          if (cat.category === 'building' && !e.shiftKey) {
-            lp.onExitPlaceBuildMode();
-          }
+        const placeNx = Math.min(0.9, Math.max(0.1, x / W));
+        const placeNy = Math.min(0.93, Math.max(0.24, y / H));
+        const placedId = lp.onPlaceBuildingFromBuildMode(
+          curBuild.itemId,
+          curBuild.category,
+          placeNx,
+          placeNy,
+          e.shiftKey
+        );
+        if (placedId && curBuild.category !== 'decor') {
+          clickAnimMapRef.current.set(placedId, performance.now() + 620);
         }
         return;
       }
@@ -2281,10 +2507,7 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       if (curBuild.kind === 'erase') {
         const { hitObj, hitGateId } = hitTestEntities(x, y, W, H);
         if (hitObj) {
-          const cat = SHOP_ITEMS.find((i) => i.id === hitObj.itemId);
-          if (cat) st.coins += Math.round(cat.priceCoins * 0.5);
-          st.objects = st.objects.filter((o) => o.id !== hitObj.id);
-          lp.onStateMutated();
+          lp.onStoreObjectToInventory(hitObj);
           return;
         }
         if (hitGateId) {
@@ -2316,18 +2539,19 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
         }
         if (hitSheep && hitSheep.ageYears >= 1 && hitSheep.wool >= 50) {
           lp.onShearSheep(hitSheep.id, x, y);
-          spawnParticle({
-            kind: 'wool',
-            x,
-            y: y - 24,
-            vx: 0,
-            vy: -35,
-            rot: 0,
-            vrot: 0,
-            life: 1.2,
-            variant: 0,
-            text: `+${hitSheep.wool >= 85 ? 5 : 3} wool`,
-          });
+          for (let i = 0; i < 3; i++) {
+            spawnParticle({
+              kind: 'wool',
+              x: x + (i - 1) * 10,
+              y: y - 22,
+              vx: (i - 1) * 18,
+              vy: -38 - i * 6,
+              rot: 0,
+              vrot: 0,
+              life: 1.0,
+              variant: i,
+            });
+          }
         }
         return;
       }
@@ -2419,8 +2643,12 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
       }
 
       if (hitObj) {
-        hitObj.animUntil =
-          performance.now() + (hitObj.itemId === 'farmBell' ? 1100 : 700);
+        if (hitObj.category !== 'decor') {
+          clickAnimMapRef.current.set(
+            hitObj.id,
+            performance.now() + (hitObj.itemId === 'farmBell' ? 1100 : 620)
+          );
+        }
         if (hitObj.itemId === 'farmBell') {
           for (let r = 0; r < 2; r++) {
             spawnParticle({
@@ -2596,7 +2824,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                   vrot: 0,
                   life: 1.3,
                   variant: 0,
-                  text: '+3',
                 });
               } else {
                 sh.hopTimer = 0.48;
@@ -2604,8 +2831,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                 sh.activity = 'happy';
                 sh.stateTimer = 1.6;
                 sh.happiness = Math.min(100, sh.happiness + 5);
-                sh.moodBubble = '♥';
-                sh.moodBubbleTimer = 2.2;
                 farmSound.bleat(sh.ageYears < 1);
               }
               spawnParticle({
@@ -2624,8 +2849,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
             st.cat.hopTimer = 0.45;
             st.cat.pose = 'blep';
             st.cat.stateTimer = 3.5;
-            st.cat.moodBubble = 'мур~ ♥';
-            st.cat.moodBubbleTimer = 2.4;
             farmSound.purrMeow();
             spawnParticle({
               kind: 'heart',
@@ -2671,7 +2894,6 @@ export const FarmCanvas: React.FC<FarmCanvasProps> = ({
                   vrot: 0,
                   life: 1.3,
                   variant: 0,
-                  text: '+3',
                 });
               } else if (lp.selectedSheepId === sh.id) {
                 lp.onPetSheep(sh.id);

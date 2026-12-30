@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { TranslationDict } from '../i18n/translations';
+import { canSheepWearAccessory } from '../data/catalog';
+import type { TranslationDict } from '../i18n/translations';
 import { isImmortalSheep } from '../simulation/farmEngine';
-import { SheepAccessory, SheepEntity, SweaterColor } from '../types/farm';
+import type { SheepAccessory, SheepEntity, SweaterColor } from '../types/farm';
+import { ItemPreviewThumb } from './ItemPreviewThumb';
 
 interface SheepCardProps {
   sheep: SheepEntity;
@@ -14,8 +16,9 @@ interface SheepCardProps {
   onRescue: () => void;
   onEncourageRomance: () => void;
   onShear: () => void;
-  onCycleSweater: () => void;
-  onCycleAccessory: () => void;
+  onSelectSweater: (sweater: SweaterColor | null) => void;
+  onSelectAccessory: (accessory: SheepAccessory | null) => void;
+  onOpenWardrobeShop: () => void;
   onGiveTreat: () => void;
   onRename: (newName: string) => void;
   onClose: () => void;
@@ -41,14 +44,16 @@ export const SheepCard: React.FC<SheepCardProps> = ({
   onRescue,
   onEncourageRomance,
   onShear,
-  onCycleSweater,
-  onCycleAccessory,
+  onSelectSweater,
+  onSelectAccessory,
+  onOpenWardrobeShop,
   onGiveTreat,
   onRename,
   onClose,
   onUiHover,
 }) => {
   const [editingName, setEditingName] = useState(false);
+  const [wardrobeOpen, setWardrobeOpen] = useState(false);
   const [draftName, setDraftName] = useState(sheep.name);
   const cardRef = useRef<HTMLDivElement | null>(null);
 
@@ -116,6 +121,11 @@ export const SheepCard: React.FC<SheepCardProps> = ({
 
   const canShear = !isLamb && sheep.wool >= 50;
   const woolYield = sheep.wool >= 85 ? 5 : 3;
+  const validAccessories = unlockedAccessories.filter((acc) =>
+    canSheepWearAccessory(acc, isLamb)
+  );
+  const validSweaters = isLamb ? [] : unlockedSweaters;
+  const hasAnyOutfit = Boolean(sheep.sweater || sheep.accessory);
 
   return (
     <div
@@ -147,9 +157,32 @@ export const SheepCard: React.FC<SheepCardProps> = ({
               ? t.soulmateBadge(partner.name)
               : `♥ ${t.partner}: ${partner.name}`
             : ''}
-          {(sheep.motherName || partner) && sheep.accessory ? ' · ' : ''}
-          {sheep.accessory ? `🎀 ${t.accessories[sheep.accessory]}` : ''}
-          {(sheep.motherName || partner || sheep.accessory) && hasBandage ? ' · ' : ''}
+          {(sheep.motherName || partner) && (sheep.accessory || sheep.sweater) ? ' · ' : ''}
+          {sheep.accessory || sheep.sweater ? (
+            <button
+              type="button"
+              onClick={() => setWardrobeOpen((v) => !v)}
+              style={{
+                border: 0,
+                background: 'transparent',
+                padding: 0,
+                font: 'inherit',
+                color: 'var(--barn)',
+                fontWeight: 800,
+                textDecoration: 'underline',
+                cursor: 'pointer',
+              }}
+            >
+              {sheep.accessory
+                ? t.accessories[sheep.accessory]
+                : sheep.sweater
+                ? (t[`sw_${sheep.sweater}` as keyof TranslationDict] as string)
+                : ''}
+            </button>
+          ) : null}
+          {(sheep.motherName || partner || sheep.accessory || sheep.sweater) && hasBandage
+            ? ' · '
+            : ''}
           {hasBandage ? t.bandageBadge : ''}
         </div>
       )}
@@ -278,17 +311,13 @@ export const SheepCard: React.FC<SheepCardProps> = ({
           </button>
         )}
 
-        {!isLamb && unlockedSweaters.length > 0 && (
-          <button type="button" className="wd-sc-btn" onClick={onCycleSweater}>
-            🧶 {t.sweater}
-          </button>
-        )}
-
-        {unlockedAccessories.length > 0 && (
-          <button type="button" className="wd-sc-btn" onClick={onCycleAccessory}>
-            🎀 {t.accessoryLabel}
-          </button>
-        )}
+        <button
+          type="button"
+          className={`wd-sc-btn ${wardrobeOpen ? 'primary' : ''}`}
+          onClick={() => setWardrobeOpen((v) => !v)}
+        >
+          👕 {t.accessoryLabel}
+        </button>
 
         {herbalTreats > 0 && (
           <button type="button" className="wd-sc-btn" onClick={onGiveTreat}>
@@ -311,6 +340,88 @@ export const SheepCard: React.FC<SheepCardProps> = ({
           ✕
         </button>
       </div>
+
+      {wardrobeOpen && (
+        <div className="wd-sc-wardrobe-menu">
+          <div className="wd-sc-wardrobe-head">
+            <span>
+              {t.wardrobePickerTitle} ({isLamb ? t.ageTagLamb : t.ageTagAdult})
+            </span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+              {hasAnyOutfit && (
+                <button
+                  type="button"
+                  className="wd-sc-btn"
+                  style={{
+                    minHeight: 24,
+                    height: 'auto',
+                    fontSize: 11,
+                    padding: '2px 9px',
+                    whiteSpace: 'nowrap',
+                  }}
+                  onClick={() => {
+                    onSelectAccessory(null);
+                    onSelectSweater(null);
+                  }}
+                >
+                  ✕ {t.outfitTakeOff}
+                </button>
+              )}
+              <button
+                type="button"
+                className="wd-sc-btn"
+                style={{
+                  minHeight: 24,
+                  height: 'auto',
+                  fontSize: 11,
+                  padding: '2px 9px',
+                  whiteSpace: 'nowrap',
+                }}
+                onClick={onOpenWardrobeShop}
+              >
+                + {t.tabHoliday}
+              </button>
+            </div>
+          </div>
+
+          <div className="wd-sc-wardrobe-grid">
+            {validAccessories.map((acc) => {
+              const active = sheep.accessory === acc;
+              return (
+                <button
+                  key={acc}
+                  type="button"
+                  className={`wd-sc-outfit-tile ${active ? 'active' : ''}`}
+                  onClick={() => onSelectAccessory(active ? null : acc)}
+                >
+                  <ItemPreviewThumb kind={`accessory:${acc}`} />
+                  <span>{t.accessories[acc]}</span>
+                </button>
+              );
+            })}
+
+            {validSweaters.map((sw) => {
+              const active = sheep.sweater === sw;
+              const swTitle = t[`sw_${sw}` as keyof TranslationDict] as string;
+              return (
+                <button
+                  key={sw}
+                  type="button"
+                  className={`wd-sc-outfit-tile ${active ? 'active' : ''}`}
+                  onClick={() => onSelectSweater(active ? null : sw)}
+                >
+                  <img
+                    src={`./assets/sweater_${sw}_idle.webp`}
+                    alt={swTitle}
+                    style={{ width: 54, height: 42, objectFit: 'contain' }}
+                  />
+                  <span>{swTitle}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {editingName && (
         <form

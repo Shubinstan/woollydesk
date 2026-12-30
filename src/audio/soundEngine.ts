@@ -79,7 +79,8 @@ class FarmSoundEngine {
     this.paused = opts.paused;
 
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.volume * 0.7, this.ctx.currentTime, 0.08);
+      // Soft, delicate desktop foley level (~40% quieter so sounds are cozy and never intrusive)
+      this.master.gain.setTargetAtTime(this.volume * 0.42, this.ctx.currentTime, 0.08);
     }
     // Only spin up AudioContext automatically if user actively enabled ambient background audio
     if (this.ambientEnabled && !this.paused) {
@@ -285,6 +286,23 @@ class FarmSoundEngine {
           return (strike(0, 0.22) + strike(0.24, 0.16)) * 0.85;
         });
         break;
+      case 'lap':
+        // Gentle detailed water lapping droplet sound when an animal drinks
+        buf = this.makeBuffer(0.26, (t, r) => {
+          const lap1 =
+            Math.sin(t * 2 * Math.PI * (520 + t * 1150)) *
+            Math.min(1, t * 90) *
+            Math.exp(-t * 22);
+          const u2 = Math.max(0, t - 0.11);
+          const lap2 =
+            u2 > 0
+              ? Math.sin(u2 * 2 * Math.PI * (580 + u2 * 1250)) *
+                Math.min(1, u2 * 90) *
+                Math.exp(-u2 * 24)
+              : 0;
+          return (lap1 * 0.22 + lap2 * 0.18 + r.white() * Math.exp(-t * 16) * 0.05) * 0.85;
+        });
+        break;
       case 'splash':
         buf = this.makeBuffer(0.32, (t, r) => {
           const env = Math.min(1, t * 50) * Math.exp(-t * 9);
@@ -366,7 +384,7 @@ class FarmSoundEngine {
       if (!AC) return;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.volume * 0.7;
+      this.master.gain.value = this.volume * 0.42;
       this.master.connect(this.ctx.destination);
     }
 
@@ -475,18 +493,12 @@ class FarmSoundEngine {
   }
 
   private tickMeadowLife() {
+    // Strictly nature breeze/birds only — animals NEVER emit autonomous bleats/meows without user interaction!
     if (!this.canPlayAmbient() || !this.want.meadow) return;
-    if (this.voiceTurn % 2 === 0) {
-      const voices = [1, 1.28, 0.84, 1, 1.42];
-      const rate = voices[Math.floor(this.voiceTurn / 2) % voices.length];
-      this.playOneShot('baa', 0.32, rate);
-    } else {
-      this.playOneShot(`bird${this.birdTurn++ % BIRDS.length}`, 0.48, 1);
-    }
-    this.voiceTurn++;
+    this.playOneShot(`bird${this.birdTurn++ % BIRDS.length}`, 0.28, 1);
     this.meadowTimer = window.setTimeout(
       () => this.tickMeadowLife(),
-      7500 + Math.random() * 6500
+      11000 + Math.random() * 9000
     );
   }
 
@@ -578,6 +590,16 @@ class FarmSoundEngine {
     this.ensureContext();
     if (!this.canPlayAmbient() && !this.canPlayTool()) return;
     this.playOneShot('bell', 0.85);
+  }
+
+  public lapWater() {
+    if (!this.toolEnabled) return;
+    this.ensureContext();
+    if (!this.canPlayTool() || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    if (now - this.lastSweepTime < 0.2) return;
+    this.lastSweepTime = now;
+    this.playOneShot('lap', 0.65, 0.94 + Math.random() * 0.12);
   }
 
   public splash() {

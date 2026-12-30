@@ -137,12 +137,14 @@ input[type="search"] {
 
 .wd-drawer-pills {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  max-width: min(720px, calc(100vw - 96px));
   background: rgba(251, 248, 241, 0.97);
   border: 2px solid var(--ink);
-  border-radius: 999px;
-  padding: 4px 6px;
+  border-radius: 22px;
+  padding: 5px 8px;
   box-shadow: 3px 4px 0 rgba(58, 47, 42, 0.2);
   animation: wdSlideOut 0.22s cubic-bezier(0.3, 0.8, 0.3, 1.25) both;
 }
@@ -186,7 +188,8 @@ input[type="search"] {
 .wd-sheep-card {
   position: fixed;
   z-index: 48;
-  width: 356px;
+  width: 372px;
+  max-width: calc(100vw - 24px);
   background: var(--window);
   border: 2px solid var(--ink);
   border-radius: 16px;
@@ -280,6 +283,80 @@ input[type="search"] {
   border-radius: 999px;
   background: #E27386;
   transition: width 0.3s ease;
+}
+
+.wd-sc-wardrobe-menu {
+  margin-top: 10px;
+  padding: 9px 10px;
+  background: var(--paper);
+  border: 1.7px solid var(--ink);
+  border-radius: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.wd-sc-wardrobe-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.wd-sc-wardrobe-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  max-height: 175px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.wd-sc-outfit-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 4px;
+  border-radius: 10px;
+  border: 1.6px solid rgba(58, 47, 42, 0.25);
+  background: #FFFFFF;
+  color: var(--ink);
+  font: 700 10.5px/1.15 var(--body);
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s, background 0.12s;
+}
+
+.wd-sc-outfit-tile:hover {
+  background: var(--lamp-soft);
+  transform: translateY(-1px);
+}
+
+.wd-sc-outfit-tile.active {
+  border: 2px solid var(--ink);
+  background: var(--lamp);
+}
+
+.wd-inv-banner {
+  background: #FFFDF7;
+  border: 2px solid var(--ink);
+  border-radius: 15px;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wd-inv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
 }
 
 .wd-sc-bars {

@@ -1,14 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { TranslationDict } from '../i18n/translations';
-import { DesktopTool, ShopTabId } from '../types/farm';
+import type { TranslationDict } from '../i18n/translations';
+import type { BuildModeAction, DesktopTool, ShopTabId } from '../types/farm';
 
 interface EdgeRoundButtonsProps {
   edge: 'left' | 'right';
   yRatio: number;
   activeTool: DesktopTool;
+  buildAction: BuildModeAction;
   closeSignal?: number;
   t: TranslationDict;
   onSelectTool: (tool: DesktopTool) => void;
+  onStartBuild: (act: BuildModeAction) => void;
   onOpenShopTab: (tab: ShopTabId) => void;
   onOpenSettings: () => void;
   onDockPositionChange: (edge: 'left' | 'right', yRatio: number) => void;
@@ -19,9 +21,11 @@ export const EdgeRoundButtons: React.FC<EdgeRoundButtonsProps> = ({
   edge,
   yRatio,
   activeTool,
+  buildAction,
   closeSignal = 0,
   t,
   onSelectTool,
+  onStartBuild,
   onOpenShopTab,
   onOpenSettings,
   onDockPositionChange,
@@ -203,7 +207,9 @@ export const EdgeRoundButtons: React.FC<EdgeRoundButtonsProps> = ({
         <button
           type="button"
           className={`wd-round-btn ${
-            openMenu === 'tools' || activeTool !== 'hand' ? 'active' : ''
+            openMenu === 'tools' || activeTool !== 'hand' || buildAction.kind !== 'none'
+              ? 'active'
+              : ''
           }`}
           title={t.tools}
           onPointerDown={handleDragStart}
@@ -223,7 +229,9 @@ export const EdgeRoundButtons: React.FC<EdgeRoundButtonsProps> = ({
               <button
                 key={tl.id}
                 type="button"
-                className={`wd-pill-btn ${activeTool === tl.id ? 'selected' : ''}`}
+                className={`wd-pill-btn ${
+                  activeTool === tl.id && buildAction.kind === 'none' ? 'selected' : ''
+                }`}
                 onClick={() => {
                   onSelectTool(tl.id);
                   setOpenMenu('none');
@@ -233,6 +241,30 @@ export const EdgeRoundButtons: React.FC<EdgeRoundButtonsProps> = ({
                 <span>{tl.label}</span>
               </button>
             ))}
+
+            <button
+              type="button"
+              className={`wd-pill-btn ${buildAction.kind === 'move' ? 'selected' : ''}`}
+              onClick={() => {
+                onStartBuild({ kind: 'move' });
+                setOpenMenu('none');
+              }}
+            >
+              <span>✥</span>
+              <span>{t.moveItems}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`wd-pill-btn ${buildAction.kind === 'erase' ? 'selected' : ''}`}
+              onClick={() => {
+                onStartBuild({ kind: 'erase' });
+                setOpenMenu('none');
+              }}
+            >
+              <span>📦</span>
+              <span>{t.storeToInvBtn}</span>
+            </button>
           </div>
         )}
       </div>

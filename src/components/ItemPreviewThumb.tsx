@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { ACCESSORY_CATALOG } from '../data/catalog';
 import {
   drawCatHouseCozy,
   drawCatTreeTower,
@@ -14,6 +15,8 @@ import {
   drawSheepHouseStraw,
   drawVetClinic,
   drawWaterTrough,
+  getSprite,
+  isReady,
 } from '../graphics/assetLoader';
 import { CollectibleFlowerId, SheepAccessory } from '../types/farm';
 
@@ -148,21 +151,31 @@ export const ItemPreviewThumb: React.FC<ItemPreviewThumbProps> = ({ kind, locked
       drawCollectibleFlower(ctx, fid, W / 2, H - 10, 1.55, 1.0, locked ? 0 : 1.2);
     } else if (kind.startsWith('accessory:')) {
       const aid = kind.slice(10) as SheepAccessory;
-      // Draw cute mini sheep silhouette + accessory on top so user sees how it fits!
+      const isLambOnly = ACCESSORY_CATALOG.find((a) => a.id === aid)?.ageGroup === 'lamb';
+      const spr = getSprite(isLambOnly ? 'sheep_lamb_idle.webp' : 'sheep_white_idle.webp');
       ctx.save();
-      ctx.translate(W / 2, H - 11);
-      ctx.fillStyle = '#FFFDF7';
-      ctx.strokeStyle = '#3A2F2A';
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.ellipse(-3, -21, 18, 13, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#3A2F2A';
-      ctx.beginPath();
-      ctx.ellipse(14, -27, 7, 6, 0.2, 0, Math.PI * 2);
-      ctx.fill();
-      drawSheepAccessory(ctx, aid, 56, 44, 1.05);
+      ctx.translate(W / 2 - 2, H - 6);
+      const bw = isLambOnly ? 60 : 66;
+      const bh = bw * 0.75;
+      if (isReady(spr)) {
+        ctx.drawImage(spr, -bw * 0.48, -bh * 0.9, bw, bh);
+      } else {
+        ctx.fillStyle = '#FFFDF7';
+        ctx.strokeStyle = '#3A2F2A';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.ellipse(-2, -20, 15, 11, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = isLambOnly ? '#BFAEA4' : '#3A2F2A';
+        ctx.beginPath();
+        ctx.ellipse(12, -26, 6, 5, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawSheepAccessory(ctx, aid, bw, bh, 1, {
+        isLamb: isLambOnly,
+        nowMs: 800,
+      });
       ctx.restore();
     }
   }, [kind, locked]);

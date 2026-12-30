@@ -63,7 +63,12 @@ export function getSheepSprite(
     | 'graze1'
     | 'sleep',
   ageYears = 1.5
-): { img: HTMLImageElement; syntheticWalkBob: boolean; scaleFactor: number } {
+): {
+  img: HTMLImageElement;
+  syntheticWalkBob: boolean;
+  scaleFactor: number;
+  needsSweaterOverlay?: boolean;
+} {
   if (isLamb) {
     // Smooth visible growth from tiny newborn (0.48) up to growing lamb (0.76)!
     const growthT = Math.max(0, Math.min(1, ageYears));
@@ -71,20 +76,37 @@ export function getSheepSprite(
       img: getSprite(`sheep_lamb_${pose}.webp`),
       syntheticWalkBob: false,
       scaleFactor: 0.48 + growthT * 0.28,
+      needsSweaterOverlay: false,
     };
   }
 
-  if (sweater) {
+  if (
+    sweater &&
+    color === 'white' &&
+    woolPercent >= 28 &&
+    (pose === 'idle' || pose === 'jump' || pose === 'happy')
+  ) {
     if (pose === 'jump') {
-      return { img: getSprite(`sweater_${sweater}_jump.webp`), syntheticWalkBob: false, scaleFactor: 1 };
+      return {
+        img: getSprite(`sweater_${sweater}_jump.webp`),
+        syntheticWalkBob: false,
+        scaleFactor: 1,
+        needsSweaterOverlay: false,
+      };
     }
     if (pose === 'happy') {
-      return { img: getSprite(`sweater_${sweater}_happy.webp`), syntheticWalkBob: false, scaleFactor: 1 };
+      return {
+        img: getSprite(`sweater_${sweater}_happy.webp`),
+        syntheticWalkBob: false,
+        scaleFactor: 1,
+        needsSweaterOverlay: false,
+      };
     }
     return {
       img: getSprite(`sweater_${sweater}_idle.webp`),
-      syntheticWalkBob: pose.startsWith('walk') || pose.startsWith('graze'),
+      syntheticWalkBob: false,
       scaleFactor: 1,
+      needsSweaterOverlay: false,
     };
   }
 
@@ -93,6 +115,7 @@ export function getSheepSprite(
       img: getSprite('sheep_sheared_idle.webp'),
       syntheticWalkBob: pose !== 'idle',
       scaleFactor: 0.94,
+      needsSweaterOverlay: Boolean(sweater),
     };
   }
 
@@ -101,6 +124,7 @@ export function getSheepSprite(
     img: getSprite(`sheep_${color}_${pose}.webp`),
     syntheticWalkBob: false,
     scaleFactor,
+    needsSweaterOverlay: Boolean(sweater),
   };
 }
 
@@ -868,28 +892,107 @@ export function drawVetClinic(
     }
   }
 
-  // Active Vet Checkup Indicator Pill + Floating Heart-Cross Pulse!
-  if (activeCare && patientName) {
-    const bob = Math.sin(nowMs / 220) * 2.5 * scale;
-    const py = -h * 1.14 + bob;
-    ctx.font = `800 ${Math.round(11.5 * scale)}px Nunito, sans-serif`;
-    const label = `✚ ${patientName}…`;
-    const tw = ctx.measureText(label).width;
-    const pw = tw + 18 * scale;
-    const ph = 20 * scale;
-    ctx.fillStyle = '#FFF7EA';
-    ctx.strokeStyle = '#C84F5A';
-    ctx.lineWidth = 1.8 * scale;
-    ctx.beginPath();
-    ctx.roundRect(-pw / 2, py - ph / 2, pw, ph, 999);
-    ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = '#A33440';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, 0, py + 0.5 * scale);
+  // Active Vet Checkup Animation: Glowing windows & rising warm heart-steam puffs (zero text/emojis!)
+  if (activeCare) {
+    for (let k = 0; k < 2; k++) {
+      const ph = (nowMs / 1400 + k * 0.5) % 1;
+      const hx = -w * 0.27 + ph * 8 * scale;
+      const hy = -h * 1.04 - ph * 18 * scale;
+      const hs = (3.2 + ph * 1.6) * scale;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 0.85 * (1 - ph));
+      ctx.fillStyle = '#E56B77';
+      ctx.beginPath();
+      ctx.moveTo(hx, hy + hs * 0.8);
+      ctx.bezierCurveTo(hx - hs * 1.4, hy, hx - hs * 0.8, hy - hs * 1.1, hx, hy - hs * 0.35);
+      ctx.bezierCurveTo(hx + hs * 0.8, hy - hs * 1.1, hx + hs * 1.4, hy, hx, hy + hs * 0.8);
+      ctx.fill();
+      ctx.restore();
+    }
   }
 
+  ctx.restore();
+}
+
+function drawTinyHeartShape(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  alpha = 1
+) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = '#E26672';
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(0.9, r * 0.28);
+  ctx.beginPath();
+  ctx.moveTo(x, y + r * 0.85);
+  ctx.bezierCurveTo(x - r * 1.45, y + r * 0.05, x - r * 0.9, y - r * 1.15, x, y - r * 0.38);
+  ctx.bezierCurveTo(x + r * 0.9, y - r * 1.15, x + r * 1.45, y + r * 0.05, x, y + r * 0.85);
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawSleepMotes(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  nowMs: number
+) {
+  // Pure wordless peaceful sleep animation: soft rising dream bubbles fading gently!
+  for (let i = 0; i < 3; i++) {
+    const ph = (nowMs / 2100 + i * 0.33) % 1;
+    const mx = x + Math.sin(ph * Math.PI * 2 + i) * 4 * scale + ph * 6 * scale;
+    const my = y - ph * 18 * scale;
+    const mr = (1.8 + ph * 2.4) * scale;
+    const a = Math.sin(ph * Math.PI) * 0.78;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, a);
+    ctx.fillStyle = '#FFFDF7';
+    ctx.strokeStyle = 'rgba(58, 47, 42, 0.55)';
+    ctx.lineWidth = 1.05 * scale;
+    ctx.beginPath();
+    ctx.arc(mx, my, mr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawCatPorcelainDishes(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number
+) {
+  // Melissa's own delicate porcelain milk/water saucer & kibble dish (separate from sheep troughs!)
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1, 1.25 * scale);
+  // Water/milk saucer
+  ctx.fillStyle = '#F7F3EA';
+  ctx.beginPath();
+  ctx.ellipse(-5.5 * scale, 0, 5.2 * scale, 2.5 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#9BCDE8';
+  ctx.beginPath();
+  ctx.ellipse(-5.5 * scale, -0.3 * scale, 3.6 * scale, 1.4 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  // Little coral fish-treat bowl
+  ctx.fillStyle = '#E89088';
+  ctx.beginPath();
+  ctx.ellipse(5 * scale, 0.5 * scale, 4.8 * scale, 2.4 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#8C5E3C';
+  ctx.beginPath();
+  ctx.ellipse(5 * scale, 0.1 * scale, 3.1 * scale, 1.2 * scale, 0, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -1118,12 +1221,18 @@ export function drawCatHouseCozy(
   ctx.fill();
   ctx.stroke();
 
+  // Melissa's own porcelain dishes right beside her cabin porch!
+  drawCatPorcelainDishes(ctx, -w * 0.34, 2.5 * scale, scale);
+
   if (occupiedByCat) {
-    const floatY = ((nowMs / 1600) % 1) * 14 * scale;
-    ctx.fillStyle = '#D65B66';
-    ctx.font = `700 ${Math.round(11 * scale)}px Nunito, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText('мур~ ♥', 0, -h * 1.04 - floatY);
+    const ph = (nowMs / 1700) % 1;
+    drawTinyHeartShape(
+      ctx,
+      Math.sin(ph * Math.PI * 2) * 4 * scale,
+      -h * 1.03 - ph * 14 * scale,
+      3.8 * scale,
+      Math.sin(ph * Math.PI) * 0.88
+    );
   }
 
   ctx.restore();
@@ -1260,6 +1369,9 @@ export function drawCatTreeTower(
     ctx.restore();
   }
 
+  // Melissa's porcelain saucer beside the tower base
+  drawCatPorcelainDishes(ctx, -w * 0.32, 3 * scale, scale * 0.92);
+
   ctx.restore();
 }
 
@@ -1355,11 +1467,7 @@ export function drawSheepHouseStraw(
   ctx.stroke();
 
   if (occupied) {
-    const zFloat = ((nowMs / 1500) % 1) * 14 * scale;
-    ctx.fillStyle = '#3A2F2A';
-    ctx.font = `800 ${Math.round(11.5 * scale)}px Nunito, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText('z z', w * 0.16, -h * 0.98 - zFloat);
+    drawSleepMotes(ctx, w * 0.12, -h * 0.94, scale, nowMs);
   }
 
   ctx.restore();
@@ -1499,11 +1607,7 @@ export function drawSheepHouseAlpine(
   ctx.fill();
 
   if (occupied) {
-    const zFloat = ((nowMs / 1500) % 1) * 14 * scale;
-    ctx.fillStyle = '#3A2F2A';
-    ctx.font = `800 ${Math.round(11.5 * scale)}px Nunito, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.fillText('z z ♥', -w * 0.14, -h * 1.02 - zFloat);
+    drawSleepMotes(ctx, -w * 0.12, -h * 0.98, scale, nowMs);
   }
 
   ctx.restore();
@@ -1513,7 +1617,7 @@ export function drawOccupiedCottagePeek(
   ctx: CanvasRenderingContext2D,
   ox: number,
   oy: number,
-  dw: number,
+  _dw: number,
   dh: number,
   scale: number,
   occupantColor: SheepColor,
@@ -1522,19 +1626,7 @@ export function drawOccupiedCottagePeek(
   ctx.save();
   ctx.translate(ox, oy);
   drawPeekingSleepingSheepHead(ctx, 0, -6 * scale, scale * 0.95, occupantColor, nowMs);
-  const zFloat = ((nowMs / 1500) % 1) * 14 * scale;
-  ctx.fillStyle = '#FFFDF7';
-  ctx.strokeStyle = '#3A2F2A';
-  ctx.lineWidth = 1.5 * scale;
-  ctx.beginPath();
-  ctx.roundRect(-14 * scale, -dh * 0.98 - 16 * scale - zFloat, 28 * scale, 18 * scale, 9 * scale);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#3A2F2A';
-  ctx.font = `800 ${Math.round(10.5 * scale)}px Nunito, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('z z', 0, -dh * 0.98 - 7 * scale - zFloat);
+  drawSleepMotes(ctx, 0, -dh * 0.98, scale, nowMs);
   ctx.restore();
 }
 
@@ -1549,28 +1641,128 @@ export function drawTradingPostBadge(
   nowMs: number
 ) {
   if (pendingCoins <= 0 && !hasStoredWool) return;
-  const bob = Math.sin(nowMs / 280) * 2.4 * scale;
+  const bob = Math.sin(nowMs / 380) * 2.2 * scale;
   const by = oy - dh * 1.03 + bob;
-  const label = pendingCoins > 0 ? `🪙 +${pendingCoins}` : '🪙 +35%';
+  const count = pendingCoins >= 4 ? 3 : pendingCoins >= 2 ? 2 : 1;
 
   ctx.save();
-  ctx.font = `800 ${Math.round(11.5 * scale)}px Nunito, sans-serif`;
-  const tw = ctx.measureText(label).width;
-  const pw = tw + 14 * scale;
-  const ph = 20 * scale;
-
-  ctx.fillStyle = pendingCoins > 0 ? '#FCE084' : '#FFF8E5';
-  ctx.strokeStyle = '#3A2F2A';
-  ctx.lineWidth = 1.8 * scale;
+  // Soft warm golden glow behind floating coin emblem (zero text or numbers!)
+  const glow = ctx.createRadialGradient(ox, by, 1, ox, by, 14 * scale);
+  glow.addColorStop(0, 'rgba(255, 232, 142, 0.55)');
+  glow.addColorStop(1, 'rgba(255, 232, 142, 0)');
+  ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.roundRect(ox - pw / 2, by - ph / 2, pw, ph, 999);
+  ctx.arc(ox, by, 14 * scale, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.1, 1.4 * scale);
+
+  if (pendingCoins > 0) {
+    const startX = ox - ((count - 1) * 4.2 * scale) / 2;
+    for (let i = 0; i < count; i++) {
+      const cx = startX + i * 4.2 * scale;
+      ctx.fillStyle = i === count - 1 ? '#FAD45B' : '#E8B339';
+      ctx.beginPath();
+      ctx.arc(cx, by - (i % 2) * 1.2 * scale, 5.4 * scale, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = 'rgba(255, 252, 232, 0.75)';
+      ctx.beginPath();
+      ctx.arc(cx - 1.5 * scale, by - 1.5 * scale - (i % 2) * 1.2 * scale, 1.5 * scale, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (hasStoredWool) {
+    // Soft fluffy wool puff + tiny gold coin shimmer when wool is ready to trade
+    ctx.fillStyle = '#FFFDF7';
+    ctx.beginPath();
+    ctx.arc(ox - 3 * scale, by, 4.8 * scale, 0, Math.PI * 2);
+    ctx.arc(ox + 1 * scale, by - 1.5 * scale, 4.2 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#FAD45B';
+    ctx.beginPath();
+    ctx.arc(ox + 5.2 * scale, by + 1.5 * scale, 3.8 * scale, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawCustomKnittedSweater(
+  ctx: CanvasRenderingContext2D,
+  sweater: SweaterColor,
+  baseW: number,
+  baseH: number,
+  isSheared = false
+) {
+  const palette: Record<SweaterColor, { main: string; trim: string }> = {
+    red: { main: '#BC4A3E', trim: '#F6ECD4' },
+    green: { main: '#4F7A55', trim: '#F4EAD0' },
+    cream: { main: '#EAE0C6', trim: '#9E684E' },
+    blue: { main: '#5E85A6', trim: '#F7F1E1' },
+    mustard: { main: '#D6A246', trim: '#FFF8E6' },
+    pink: { main: '#DC8E9F', trim: '#FFF6F8' },
+  };
+  const col = palette[sweater];
+  const uScale = baseW / 96;
+
+  // Measured torso UV from sweater_red_idle.webp (u: 0.28..0.64, v: 0.31..0.69)
+  const leftX = ((isSheared ? 0.295 : 0.282) - 0.48) * baseW;
+  const rightX = ((isSheared ? 0.605 : 0.635) - 0.48) * baseW;
+  const topY = ((isSheared ? 0.365 : 0.315) - 0.9) * baseH;
+  const botY = ((isSheared ? 0.665 : 0.685) - 0.9) * baseH;
+  const swW = rightX - leftX;
+  const swH = botY - topY;
+
+  ctx.save();
+  ctx.fillStyle = col.main;
+  ctx.strokeStyle = '#3A2F2A';
+  ctx.lineWidth = Math.max(1.2, 1.55 * uScale);
+  ctx.lineJoin = 'round';
+
+  // Scalloped cozy wool-hugging sweater body
+  ctx.beginPath();
+  ctx.roundRect(leftX, topY, swW, swH, [6 * uScale, 5 * uScale, 5 * uScale, 6 * uScale]);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#3A2F2A';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, ox, by + 0.5 * scale);
+  // Ribbed vertical cuffs on front & back edges
+  ctx.strokeStyle = 'rgba(58, 47, 42, 0.35)';
+  ctx.lineWidth = Math.max(0.9, 1.1 * uScale);
+  ctx.beginPath();
+  ctx.moveTo(leftX + 3.5 * uScale, topY + 2 * uScale);
+  ctx.lineTo(leftX + 3.5 * uScale, botY - 2 * uScale);
+  ctx.moveTo(rightX - 3.5 * uScale, topY + 2 * uScale);
+  ctx.lineTo(rightX - 3.5 * uScale, botY - 2 * uScale);
+  ctx.stroke();
+
+  // Fair-Isle horizontal knit stripes & diamond pattern (1:1 like sweater_red_idle.webp!)
+  const midY = topY + swH * 0.5;
+  ctx.strokeStyle = col.trim;
+  ctx.lineWidth = Math.max(1, 1.4 * uScale);
+  ctx.beginPath();
+  ctx.moveTo(leftX + 6 * uScale, midY - swH * 0.16);
+  ctx.lineTo(rightX - 6 * uScale, midY - swH * 0.16);
+  ctx.moveTo(leftX + 6 * uScale, midY + swH * 0.16);
+  ctx.lineTo(rightX - 6 * uScale, midY + swH * 0.16);
+  ctx.stroke();
+
+  ctx.fillStyle = col.trim;
+  for (let i = 0; i < 4; i++) {
+    const dx = leftX + swW * (0.22 + i * 0.185);
+    const dr = 2.5 * uScale;
+    ctx.beginPath();
+    ctx.moveTo(dx, midY - dr);
+    ctx.lineTo(dx + dr, midY);
+    ctx.lineTo(dx, midY + dr);
+    ctx.lineTo(dx - dr, midY);
+    ctx.closePath();
+    ctx.fill();
+  }
+
   ctx.restore();
 }
 
@@ -1578,27 +1770,30 @@ export function drawSheepBandage(
   ctx: CanvasRenderingContext2D,
   baseW: number,
   baseH: number,
-  scale: number
+  _scale: number,
+  isLamb = false,
+  isSheared = false
 ) {
+  const u = (baseW / 96) * (isLamb ? 0.78 : 1.0);
+  const backU = isLamb ? 0.45 : isSheared ? 0.445 : 0.465;
+  const backV = isLamb ? 0.555 : isSheared ? 0.51 : 0.49;
+  const bx = (backU - 0.48) * baseW;
+  const by = (backV - 0.9) * baseH;
+  const bw = 21 * u;
+  const bh = 25 * u;
+
   ctx.save();
   ctx.strokeStyle = '#3A2F2A';
-  ctx.lineWidth = Math.max(1.1, 1.4 * scale);
-
-  // Cozy crisp white vet bandage wrap around torso + little coral heart-cross patch!
-  const bx = -baseW * 0.04;
-  const by = -baseH * 0.48;
-  const bw = baseW * 0.24;
-  const bh = baseH * 0.34;
+  ctx.lineWidth = Math.max(1.05, 1.4 * u);
 
   ctx.fillStyle = '#FFFDF9';
   ctx.beginPath();
-  ctx.roundRect(bx - bw / 2, by - bh / 2, bw, bh, 4 * scale);
+  ctx.roundRect(bx - bw / 2, by - bh / 2, bw, bh, 4 * u);
   ctx.fill();
   ctx.stroke();
 
-  // Subtle gauze wrap lines
   ctx.strokeStyle = 'rgba(150, 142, 134, 0.45)';
-  ctx.lineWidth = 1 * scale;
+  ctx.lineWidth = Math.max(0.8, 1 * u);
   ctx.beginPath();
   ctx.moveTo(bx - bw * 0.42, by - bh * 0.16);
   ctx.lineTo(bx + bw * 0.42, by - bh * 0.04);
@@ -1606,26 +1801,10 @@ export function drawSheepBandage(
   ctx.lineTo(bx + bw * 0.42, by + bh * 0.26);
   ctx.stroke();
 
-  // Tiny red/coral medical cross emblem
   ctx.fillStyle = '#E05A66';
-  const cs = 2.2 * scale;
+  const cs = 2 * u;
   ctx.fillRect(bx - cs * 1.5, by - cs * 0.5, cs * 3, cs);
   ctx.fillRect(bx - cs * 0.5, by - cs * 1.5, cs, cs * 3);
-
-  // Cute tiny adhesive plaster on forehead
-  const hx = baseW * 0.24;
-  const hy = -baseH * 0.72;
-  ctx.save();
-  ctx.translate(hx, hy);
-  ctx.rotate(-0.25);
-  ctx.fillStyle = '#FBE6CE';
-  ctx.strokeStyle = '#3A2F2A';
-  ctx.lineWidth = 1.1 * scale;
-  ctx.beginPath();
-  ctx.roundRect(-4.5 * scale, -2 * scale, 9 * scale, 4 * scale, 2 * scale);
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
 
   ctx.restore();
 }
@@ -1911,140 +2090,349 @@ export function drawRainPuddle(
 
 /* ── Sheep Wearable Outfits & Accessories ── */
 
+export interface SheepOutfitPoseOpts {
+  isLamb?: boolean;
+  isSheared?: boolean;
+  isGrazing?: boolean;
+  nowMs?: number;
+}
+
 export function drawSheepAccessory(
   ctx: CanvasRenderingContext2D,
   accessory: SheepAccessory,
   baseW: number,
   baseH: number,
-  scale: number
+  _scale: number,
+  opts?: SheepOutfitPoseOpts
 ) {
-  // Drawn inside sheep's local coordinate frame (facing +X, feet at y=0)
+  const isLamb = Boolean(opts?.isLamb);
+  const isSheared = Boolean(opts?.isSheared);
+  const isGrazing = Boolean(opts?.isGrazing);
+  const nowMs = opts?.nowMs ?? 0;
+
+  // Exact measured UV anchors from raw sheep_*.webp & sheep_lamb_*.webp sprites!
+  // Sprite drawn at x = -0.48 * baseW, y = -0.90 * baseH, width = baseW, height = baseH.
+  let crownU = 0.735;
+  let crownV = 0.278;
+  let earU = 0.675;
+  let earV = 0.335;
+  let neckU = 0.672;
+  let neckV = 0.478;
+  let backU = 0.465;
+  let backV = 0.475;
+  let headRot = 0;
+
+  if (isLamb) {
+    if (isGrazing) {
+      crownU = 0.682;
+      crownV = 0.618;
+      earU = 0.625;
+      earV = 0.635;
+      neckU = 0.605;
+      neckV = 0.665;
+      headRot = 0.34;
+    } else {
+      crownU = 0.635;
+      crownV = 0.432;
+      earU = 0.58;
+      earV = 0.472;
+      neckU = 0.595;
+      neckV = 0.575;
+    }
+    backU = 0.45;
+    backV = 0.555;
+  } else if (isSheared) {
+    crownU = 0.662;
+    crownV = 0.312;
+    earU = 0.595;
+    earV = 0.365;
+    neckU = 0.615;
+    neckV = 0.495;
+    backU = 0.445;
+    backV = 0.505;
+  } else if (isGrazing) {
+    crownU = 0.795;
+    crownV = 0.525;
+    earU = 0.728;
+    earV = 0.555;
+    neckU = 0.695;
+    neckV = 0.6;
+    headRot = 0.32;
+  }
+
+  const crownX = (crownU - 0.48) * baseW;
+  const crownY = (crownV - 0.9) * baseH;
+  const earX = (earU - 0.48) * baseW;
+  const earY = (earV - 0.9) * baseH;
+  const neckX = (neckU - 0.48) * baseW;
+  const neckY = (neckV - 0.9) * baseH;
+  const backX = (backU - 0.48) * baseW;
+  const backY = (backV - 0.9) * baseH;
+
+  // All sizes scale strictly with baseW so growing baby lambs (0.48..0.76x) wear perfectly fitted outfits!
+  const u = (baseW / 96) * (isLamb ? 0.74 : 1.0);
+
   ctx.save();
   ctx.strokeStyle = '#3A2F2A';
-  ctx.lineWidth = Math.max(1.2, 1.5 * scale);
+  ctx.lineWidth = Math.max(0.95, 1.45 * u);
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  const headX = baseW * 0.26;
-  const headY = -baseH * 0.64;
-  const neckX = baseW * 0.16;
-  const neckY = -baseH * 0.44;
-  const backX = -baseW * 0.04;
-  const backY = -baseH * 0.54;
-
   switch (accessory) {
     case 'scarf_red': {
+      ctx.save();
+      ctx.translate(neckX, neckY);
+      ctx.rotate(-0.18 + headRot * 0.4);
+      // Snug ribbed knitted scarf collar hugging neck
       ctx.fillStyle = '#C84F42';
       ctx.beginPath();
-      ctx.roundRect(neckX - baseW * 0.12, neckY - baseH * 0.08, baseW * 0.22, baseH * 0.13, 4 * scale);
+      ctx.roundRect(-8.5 * u, -4.2 * u, 16.5 * u, 7.8 * u, 3.6 * u);
       ctx.fill();
       ctx.stroke();
-      // Hanging scarf tail with cream stripe
+      // Hanging knitted tail with cream stripe & tiny fringe
+      ctx.rotate(0.18 - headRot * 0.4);
       ctx.beginPath();
-      ctx.roundRect(neckX + baseW * 0.01, neckY, baseW * 0.085, baseH * 0.23, 3 * scale);
+      ctx.roundRect(-1.5 * u, 2 * u, 6.6 * u, 13.5 * u, 2.5 * u);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#F6E8C8';
-      ctx.fillRect(neckX + baseW * 0.015, neckY + baseH * 0.14, baseW * 0.075, 3 * scale);
+      ctx.fillRect(-0.8 * u, 10.2 * u, 5.2 * u, 2.4 * u);
+      ctx.restore();
       break;
     }
     case 'beret_berry': {
+      ctx.save();
+      ctx.translate(crownX, crownY);
+      ctx.rotate(-0.16 + headRot);
       ctx.fillStyle = '#A64662';
       ctx.beginPath();
-      ctx.ellipse(headX - baseW * 0.02, headY - baseH * 0.13, baseW * 0.13, baseH * 0.085, -0.18, 0, Math.PI * 2);
+      ctx.ellipse(-0.5 * u, -1.5 * u, 10.8 * u, 5.4 * u, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#F8DCE4';
+      // Classic beret stem tip
       ctx.beginPath();
-      ctx.arc(headX - baseW * 0.04, headY - baseH * 0.21, 2.5 * scale, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(-1 * u, -6.8 * u);
+      ctx.lineTo(-2.5 * u, -9.2 * u);
       ctx.stroke();
+      ctx.restore();
       break;
     }
     case 'bow_ribbon': {
-      const bx = headX - baseW * 0.03;
-      const by = headY - baseH * 0.12;
+      ctx.save();
+      ctx.translate(earX + 2.5 * u, earY - 2 * u);
+      ctx.rotate(-0.15 + headRot);
+      // Flowing ribbon tails
+      ctx.fillStyle = '#D96B8A';
+      ctx.beginPath();
+      ctx.moveTo(0, 1 * u);
+      ctx.lineTo(-3.8 * u, 7.2 * u);
+      ctx.lineTo(-1 * u, 6.2 * u);
+      ctx.closePath();
+      ctx.moveTo(0, 1 * u);
+      ctx.lineTo(3.8 * u, 7.2 * u);
+      ctx.lineTo(1 * u, 6.2 * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Plush satin bow loops
       ctx.fillStyle = '#EB7D9B';
       ctx.beginPath();
-      ctx.ellipse(bx - 5 * scale, by, 5.5 * scale, 3.5 * scale, -0.3, 0, Math.PI * 2);
-      ctx.ellipse(bx + 5 * scale, by, 5.5 * scale, 3.5 * scale, 0.3, 0, Math.PI * 2);
+      ctx.ellipse(-4.4 * u, 0, 4.6 * u, 3 * u, -0.25, 0, Math.PI * 2);
+      ctx.ellipse(4.4 * u, 0, 4.6 * u, 3 * u, 0.25, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#FFF5F8';
       ctx.beginPath();
-      ctx.arc(bx, by, 2.5 * scale, 0, Math.PI * 2);
+      ctx.arc(0, 0, 2.2 * u, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
       break;
     }
     case 'flower_crown': {
-      const cx = headX - baseW * 0.01;
-      const cy = headY - baseH * 0.1;
-      const cols = ['#F6CF6A', '#FFFDF7', '#F28FA8', '#95C6EB'];
-      cols.forEach((c, i) => {
-        ctx.fillStyle = c;
+      ctx.save();
+      ctx.translate(crownX, crownY + 0.5 * u);
+      ctx.rotate(0.06 + headRot);
+      // Leafy botanical vine hugging the wool tuft
+      ctx.strokeStyle = '#567E49';
+      ctx.lineWidth = Math.max(1.2, 2 * u);
+      ctx.beginPath();
+      ctx.arc(0, 4 * u, 9.5 * u, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.stroke();
+      ctx.strokeStyle = '#3A2F2A';
+      ctx.lineWidth = Math.max(0.9, 1.2 * u);
+      const blossoms: Array<[number, number, string, string]> = [
+        [-6.4, -1.2, '#95C6EB', '#FFFDF7'],
+        [-2.2, -2.5, '#F28FA8', '#F6CF6A'],
+        [2.2, -2.5, '#FFFDF7', '#F2C14E'],
+        [6.4, -1.2, '#F6CF6A', '#D9822B'],
+      ];
+      for (const [fx, fy, petalCol, centerCol] of blossoms) {
+        ctx.fillStyle = petalCol;
         ctx.beginPath();
-        ctx.arc(cx + (i - 1.5) * 4.5 * scale, cy + Math.abs(i - 1.5) * 1.2 * scale, 3.2 * scale, 0, Math.PI * 2);
+        ctx.arc(fx * u, fy * u, 2.8 * u, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
-      });
+        ctx.fillStyle = centerCol;
+        ctx.beginPath();
+        ctx.arc(fx * u, fy * u, 1.1 * u, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
       break;
     }
     case 'raincoat_yellow': {
-      // Cozy yellow raincoat cape over back + little hood
+      // Tailored sunny raincoat cape & collar draped cleanly over torso wool
+      const w = (isSheared ? 29 : 33) * u;
+      const h = (isSheared ? 19 : 22) * u;
+      ctx.save();
+      ctx.translate(backX, backY);
       ctx.fillStyle = '#F2C54E';
       ctx.beginPath();
-      ctx.moveTo(neckX + baseW * 0.06, backY - baseH * 0.12);
-      ctx.quadraticCurveTo(backX, backY - baseH * 0.2, -baseW * 0.28, backY + baseH * 0.14);
-      ctx.lineTo(neckX + baseW * 0.05, backY + baseH * 0.16);
+      ctx.moveTo(w * 0.48, -h * 0.48);
+      ctx.quadraticCurveTo(0, -h * 0.62, -w * 0.52, -h * 0.34);
+      ctx.lineTo(-w * 0.46, h * 0.42);
+      ctx.quadraticCurveTo(0, h * 0.54, w * 0.46, h * 0.38);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      // Folded collar & toggle button
+      ctx.fillStyle = '#DDA435';
+      ctx.beginPath();
+      ctx.roundRect(w * 0.25, -h * 0.44, 5 * u, 8 * u, 2 * u);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
       break;
     }
     case 'winter_earmuffs': {
-      const ex = headX - baseW * 0.02;
-      const ey = headY - baseH * 0.03;
+      ctx.save();
+      ctx.translate(crownX - 1.5 * u, crownY + 2 * u);
+      ctx.rotate(headRot);
       ctx.strokeStyle = '#5D89AD';
-      ctx.lineWidth = 2.4 * scale;
+      ctx.lineWidth = Math.max(1.4, 2.3 * u);
       ctx.beginPath();
-      ctx.arc(ex, ey, 7 * scale, Math.PI * 1.05, Math.PI * 1.95);
+      ctx.arc(0, 2 * u, 6.8 * u, Math.PI * 1.05, Math.PI * 1.92);
       ctx.stroke();
       ctx.strokeStyle = '#3A2F2A';
-      ctx.lineWidth = 1.4 * scale;
+      ctx.lineWidth = Math.max(0.95, 1.3 * u);
       ctx.fillStyle = '#7AA6C9';
       ctx.beginPath();
-      ctx.arc(ex - 5 * scale, ey + 1 * scale, 4.4 * scale, 0, Math.PI * 2);
+      ctx.arc(-5.2 * u, 3.2 * u, 4 * u, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
       break;
     }
     case 'heart_cape': {
+      const w = (isSheared ? 28 : 32) * u;
+      const h = (isSheared ? 18 : 21) * u;
+      ctx.save();
+      ctx.translate(backX, backY);
       ctx.fillStyle = '#8E6DA8';
       ctx.beginPath();
-      ctx.roundRect(backX - baseW * 0.2, backY - baseH * 0.12, baseW * 0.4, baseH * 0.28, 7 * scale);
+      ctx.roundRect(-w * 0.5, -h * 0.48, w, h, 6 * u);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#F28B9C';
-      ctx.beginPath();
-      ctx.arc(backX, backY + baseH * 0.02, 4.5 * scale, 0, Math.PI * 2);
-      ctx.fill();
+      drawTinyHeartShape(ctx, 0, -1 * u, 4 * u, 1);
+      ctx.restore();
       break;
     }
     case 'bell_collar': {
+      ctx.save();
+      ctx.translate(neckX, neckY);
+      ctx.rotate(headRot * 0.35);
       ctx.strokeStyle = '#A6463B';
-      ctx.lineWidth = 3 * scale;
+      ctx.lineWidth = Math.max(1.6, 2.8 * u);
       ctx.beginPath();
-      ctx.moveTo(neckX - baseW * 0.07, neckY - baseH * 0.05);
-      ctx.lineTo(neckX + baseW * 0.06, neckY + baseH * 0.05);
+      ctx.moveTo(-6 * u, -3.5 * u);
+      ctx.lineTo(5 * u, 3.5 * u);
       ctx.stroke();
       ctx.strokeStyle = '#3A2F2A';
-      ctx.lineWidth = 1.4 * scale;
+      ctx.lineWidth = Math.max(0.95, 1.3 * u);
       ctx.fillStyle = '#F6CF6A';
       ctx.beginPath();
-      ctx.arc(neckX + baseW * 0.05, neckY + baseH * 0.08, 4.2 * scale, 0, Math.PI * 2);
+      ctx.arc(4.2 * u, 5.5 * u, 3.8 * u, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+      ctx.restore();
+      break;
+    }
+    case 'baby_bib': {
+      // Adorable scalloped cream cotton baby bib with embroidered daisy right under lamb's chin!
+      ctx.save();
+      ctx.translate(neckX + 2.5 * u, neckY + 1 * u);
+      ctx.fillStyle = '#FFFDF7';
+      ctx.beginPath();
+      ctx.arc(0, 2 * u, 7.2 * u, -0.15 * Math.PI, 1.15 * Math.PI);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Tiny embroidered pink-and-gold daisy on bib
+      ctx.fillStyle = '#F29AB0';
+      ctx.beginPath();
+      ctx.arc(0.5 * u, 4.5 * u, 2.4 * u, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#F6CF6A';
+      ctx.beginPath();
+      ctx.arc(0.5 * u, 4.5 * u, 1.1 * u, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      break;
+    }
+    case 'baby_bonnet': {
+      // Soft pastel sky-blue knitted baby bonnet framing the lamb's crown with white lace ruffle!
+      ctx.save();
+      ctx.translate(crownX - 1 * u, crownY + 1 * u);
+      ctx.rotate(headRot);
+      ctx.fillStyle = '#A8D0E6';
+      ctx.beginPath();
+      ctx.arc(0, 2 * u, 8.2 * u, Math.PI * 0.95, Math.PI * 2.02);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // White ruffle brim along forehead
+      ctx.fillStyle = '#FFFDF9';
+      for (let i = -2; i <= 2; i++) {
+        ctx.beginPath();
+        ctx.arc(i * 2.6 * u, 1.2 * u, 1.9 * u, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+      break;
+    }
+    case 'propeller_cap': {
+      // Playful 2-panel kids beanie with spinning pinwheel propeller on top!
+      ctx.save();
+      ctx.translate(crownX, crownY);
+      ctx.rotate(headRot);
+      ctx.fillStyle = '#F6CF6A';
+      ctx.beginPath();
+      ctx.arc(0, 1.5 * u, 7.6 * u, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#DF6558';
+      ctx.beginPath();
+      ctx.arc(0, 1.5 * u, 7.6 * u, Math.PI * 1.32, Math.PI * 1.68);
+      ctx.lineTo(0, 1.5 * u);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Pinwheel mast & spinning blades
+      ctx.beginPath();
+      ctx.moveTo(0, -6 * u);
+      ctx.lineTo(0, -9 * u);
+      ctx.stroke();
+      const spin = Math.cos(nowMs / 130);
+      ctx.fillStyle = '#68A8D8';
+      ctx.beginPath();
+      ctx.ellipse(-3.6 * u * spin, -9.2 * u, Math.max(1.2, Math.abs(3.8 * u * spin)), 1.5 * u, 0, 0, Math.PI * 2);
+      ctx.ellipse(3.6 * u * spin, -9.2 * u, Math.max(1.2, Math.abs(3.8 * u * spin)), 1.5 * u, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
       break;
     }
   }

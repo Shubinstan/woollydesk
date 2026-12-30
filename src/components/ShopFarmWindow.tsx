@@ -41,6 +41,15 @@ interface ShopFarmWindowProps {
   onBuySweater: (color: SweaterColor, useWool: boolean) => void;
   onUnlockAccessory: (acc: SheepAccessory, useWool: boolean) => void;
   onBuyStars: (ukrainian: boolean) => void;
+  onPurchaseToInventoryAndPlace: (
+    itemId: string,
+    category: (typeof SHOP_ITEMS)[number]['category'],
+    priceCoins: number
+  ) => void;
+  onPlaceFromInventory: (
+    itemId: string,
+    category: (typeof SHOP_ITEMS)[number]['category']
+  ) => void;
   onStartBuild: (action: BuildModeAction) => void;
   onFocusSheep: (sheepId: string) => void;
   onPetCat: () => void;
@@ -65,6 +74,8 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
   onBuySweater,
   onUnlockAccessory,
   onBuyStars,
+  onPurchaseToInventoryAndPlace,
+  onPlaceFromInventory,
   onStartBuild,
   onFocusSheep,
   onPetCat,
@@ -119,69 +130,178 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
     { id: 'guide', label: t.tabGuide },
   ];
 
-  const renderCatalogCards = (filterFn: (item: (typeof SHOP_ITEMS)[number]) => boolean) => {
+  const invEntries = Object.entries(state.inventory ?? {}).filter(
+    ([, cnt]) => (cnt ?? 0) > 0
+  ) as Array<[string, number]>;
+
+  const renderInventoryAndManageBar = () => (
+    <div className="wd-inv-banner">
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: 8,
+        }}
+      >
+        <strong style={{ fontFamily: 'var(--display)', fontSize: 14.5 }}>
+          📦 {t.inventoryTitle}
+        </strong>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="wd-sc-btn"
+            onClick={() => {
+              onStartBuild({ kind: 'move' });
+              if (!standalone) onClose();
+            }}
+          >
+            ✥ {t.moveItems}
+          </button>
+          <button
+            type="button"
+            className="wd-sc-btn"
+            onClick={() => {
+              onStartBuild({ kind: 'erase' });
+              if (!standalone) onClose();
+            }}
+          >
+            📦 {t.storeToInvBtn}
+          </button>
+        </div>
+      </div>
+
+      {invEntries.length === 0 ? (
+        <div style={{ fontSize: 12, color: 'var(--ink-soft)' }}>{t.inventoryEmpty}</div>
+      ) : (
+        <div className="wd-inv-chips">
+          {invEntries.map(([itemId, cnt]) => {
+            const catItem = SHOP_ITEMS.find((i) => i.id === itemId);
+            if (!catItem) return null;
+            const info = t.items[itemId] ?? { name: itemId };
+            return (
+              <button
+                key={itemId}
+                type="button"
+                className="wd-sc-btn primary"
+                onClick={() => {
+                  onPlaceFromInventory(itemId, catItem.category);
+                  if (!standalone) onClose();
+                }}
+              >
+                📦 {info.name} ({cnt})
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  const renderCatalogCards = (
+    filterFn: (item: (typeof SHOP_ITEMS)[number]) => boolean,
+    showManageBar = true
+  ) => {
     const items = SHOP_ITEMS.filter(filterFn);
     return (
-      <div className="wd-shop-grid">
-        {items.map((item) => {
-          const unlocked = state.totalWoolCollected >= item.unlockWool;
-          const canAfford = state.coins >= item.priceCoins;
-          const info = t.items[item.id] ?? { name: item.id, desc: '' };
+      <div>
+        {showManageBar && renderInventoryAndManageBar()}
+        <div className="wd-shop-grid">
+          {items.map((item) => {
+            const unlocked = state.totalWoolCollected >= item.unlockWool;
+            const canAfford = state.coins >= item.priceCoins;
+            const invCount = state.inventory?.[item.id] ?? 0;
+            const info = t.items[item.id] ?? { name: item.id, desc: '' };
 
-          return (
-            <div key={item.id} className={`wd-item-card ${unlocked ? '' : 'locked'}`}>
-              <div className="wd-item-thumb">
-                {item.spriteKey.startsWith('custom:') ? (
-                  <ItemPreviewThumb
-                    kind={
-                      item.spriteKey as
-                        | 'custom:waterTrough'
-                        | 'custom:hayFeeder'
-                        | 'custom:farmBell'
-                        | 'custom:gardenPlot'
-                        | 'custom:catHouseCozy'
-                        | 'custom:catTreeTower'
-                        | 'custom:sheepHouseStraw'
-                        | 'custom:sheepHouseAlpine'
-                        | 'custom:vetClinic'
-                    }
-                    locked={!unlocked}
-                  />
-                ) : (
-                  <img src={`./assets/${item.spriteKey}`} alt={info.name} />
-                )}
-              </div>
-              <div>
-                <div className="wd-item-title">{info.name}</div>
-                <div className="wd-item-desc">{info.desc}</div>
-                <div className="wd-item-foot">
-                  {unlocked ? (
-                    <>
-                      <span className="wd-res-pill coins">🪙 {item.priceCoins}</span>
-                      <button
-                        type="button"
-                        className="wd-sc-btn primary"
-                        disabled={!canAfford}
-                        onClick={() => {
-                          onStartBuild({
-                            kind: 'place',
-                            itemId: item.id,
-                            category: item.category,
-                          });
-                          if (!standalone) onClose();
-                        }}
-                      >
-                        {t.buyAndPlace}
-                      </button>
-                    </>
+            return (
+              <div key={item.id} className={`wd-item-card ${unlocked ? '' : 'locked'}`}>
+                <div className="wd-item-thumb">
+                  {item.spriteKey.startsWith('custom:') ? (
+                    <ItemPreviewThumb
+                      kind={
+                        item.spriteKey as
+                          | 'custom:waterTrough'
+                          | 'custom:hayFeeder'
+                          | 'custom:farmBell'
+                          | 'custom:gardenPlot'
+                          | 'custom:catHouseCozy'
+                          | 'custom:catTreeTower'
+                          | 'custom:sheepHouseStraw'
+                          | 'custom:sheepHouseAlpine'
+                          | 'custom:vetClinic'
+                      }
+                      locked={!unlocked}
+                    />
                   ) : (
-                    <span className="wd-res-pill">🔒 {t.unlocksAtWool(item.unlockWool)}</span>
+                    <img src={`./assets/${item.spriteKey}`} alt={info.name} />
                   )}
                 </div>
+                <div>
+                  <div className="wd-item-title">{info.name}</div>
+                  <div className="wd-item-desc">{info.desc}</div>
+                  <div className="wd-item-foot">
+                    {unlocked ? (
+                      <>
+                        {invCount > 0 ? (
+                          <>
+                            <button
+                              type="button"
+                              className="wd-sc-btn primary"
+                              onClick={() => {
+                                onPlaceFromInventory(item.id, item.category);
+                                if (!standalone) onClose();
+                              }}
+                            >
+                              📦 {t.placeFromInv(invCount)}
+                            </button>
+                            <button
+                              type="button"
+                              className="wd-sc-btn"
+                              disabled={!canAfford}
+                              title={t.buyAndPlace}
+                              onClick={() => {
+                                onPurchaseToInventoryAndPlace(
+                                  item.id,
+                                  item.category,
+                                  item.priceCoins
+                                );
+                                if (!standalone) onClose();
+                              }}
+                            >
+                              +🪙 {item.priceCoins}
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <span className="wd-res-pill coins">🪙 {item.priceCoins}</span>
+                            <button
+                              type="button"
+                              className="wd-sc-btn primary"
+                              disabled={!canAfford}
+                              onClick={() => {
+                                onPurchaseToInventoryAndPlace(
+                                  item.id,
+                                  item.category,
+                                  item.priceCoins
+                                );
+                                if (!standalone) onClose();
+                              }}
+                            >
+                              {t.buyAndPlace}
+                            </button>
+                          </>
+                        )}
+                      </>
+                    ) : (
+                      <span className="wd-res-pill">🔒 {t.unlocksAtWool(item.unlockWool)}</span>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
     );
   };
@@ -762,7 +882,9 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
         {activeTab === 'decor' && renderCatalogCards((i) => i.category === 'decor')}
 
         {activeTab === 'landscape' && (
-          <div className="wd-shop-grid">
+          <div>
+            {renderInventoryAndManageBar()}
+            <div className="wd-shop-grid">
             {[
               {
                 thumb: 'custom:woodFence' as const,
@@ -834,6 +956,7 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
               </div>
             ))}
           </div>
+          </div>
         )}
 
         {/* ── WARDROBE, KNITTING CHEST & HOLIDAY TAB ── */}
@@ -862,6 +985,13 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                       </div>
                       <div>
                         <div className="wd-item-title">{t.accessories[acc.id]}</div>
+                        <div className="wd-item-desc" style={{ marginBottom: 4 }}>
+                          {acc.ageGroup === 'lamb'
+                            ? `🌱 ${t.ageTagLamb}`
+                            : acc.ageGroup === 'adult'
+                            ? `🐑 ${t.ageTagAdult}`
+                            : `✨ ${t.ageTagBoth}`}
+                        </div>
                         <div className="wd-item-foot" style={{ marginTop: 6 }}>
                           {owned ? (
                             <span className="wd-res-pill">✓ {t.owned}</span>
@@ -913,6 +1043,9 @@ export const ShopFarmWindow: React.FC<ShopFarmWindowProps> = ({
                       </div>
                       <div>
                         <div className="wd-item-title">{swTitle}</div>
+                        <div className="wd-item-desc" style={{ marginBottom: 4 }}>
+                          🐑 {t.ageTagAdult}
+                        </div>
                         <div className="wd-item-foot" style={{ marginTop: 6 }}>
                           {owned ? (
                             <span className="wd-res-pill">✓ {t.owned}</span>

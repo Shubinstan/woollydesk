@@ -24,6 +24,27 @@ export interface ShopCatalogItem {
   vetHealingRadius?: number;
 }
 
+export function getObjectFootprint(itemId: string): { rx: number; ry: number } {
+  const item = SHOP_ITEMS.find((i) => i.id === itemId);
+  const w = item?.widthRatio ?? 0.06;
+  if (itemId === 'lantern' || itemId === 'farmBell') {
+    return { rx: 0.024, ry: 0.02 };
+  }
+  if (itemId === 'flower_0' || itemId === 'flower_2') {
+    return { rx: 0.018, ry: 0.015 };
+  }
+  if (itemId === 'waterTrough' || itemId === 'hayFeeder') {
+    return { rx: 0.032, ry: 0.024 };
+  }
+  if (itemId === 'gardenPlot') {
+    return { rx: 0.048, ry: 0.028 };
+  }
+  if (itemId === 'decor_bush' || itemId === 'decor_tree' || itemId === 'decor_blossomTree') {
+    return { rx: w * 0.52, ry: 0.028 };
+  }
+  return { rx: Math.max(0.038, w * 0.58), ry: 0.042 };
+}
+
 export function isCatHouseItem(itemId: string): boolean {
   return itemId === 'catHouseCozy' || itemId === 'catTreeTower';
 }
@@ -393,6 +414,7 @@ export const SWEATER_CATALOG: Array<{
 
 export interface AccessoryCatalogItem {
   id: SheepAccessory;
+  ageGroup: 'both' | 'adult' | 'lamb';
   priceCoins: number;
   lightWoolCost: number;
   darkWoolCost: number;
@@ -403,6 +425,7 @@ export interface AccessoryCatalogItem {
 export const ACCESSORY_CATALOG: AccessoryCatalogItem[] = [
   {
     id: 'scarf_red',
+    ageGroup: 'both',
     priceCoins: 22,
     lightWoolCost: 2,
     darkWoolCost: 0,
@@ -410,23 +433,8 @@ export const ACCESSORY_CATALOG: AccessoryCatalogItem[] = [
     accentHex: '#F6E8C8',
   },
   {
-    id: 'beret_berry',
-    priceCoins: 26,
-    lightWoolCost: 2,
-    darkWoolCost: 1,
-    primaryHex: '#A64662',
-    accentHex: '#F8DCE4',
-  },
-  {
-    id: 'bow_ribbon',
-    priceCoins: 18,
-    lightWoolCost: 1,
-    darkWoolCost: 0,
-    primaryHex: '#E8839B',
-    accentHex: '#FFF5F7',
-  },
-  {
     id: 'flower_crown',
+    ageGroup: 'both',
     priceCoins: 24,
     lightWoolCost: 2,
     darkWoolCost: 0,
@@ -434,15 +442,26 @@ export const ACCESSORY_CATALOG: AccessoryCatalogItem[] = [
     accentHex: '#F6CF6A',
   },
   {
-    id: 'raincoat_yellow',
-    priceCoins: 32,
-    lightWoolCost: 2,
+    id: 'bow_ribbon',
+    ageGroup: 'both',
+    priceCoins: 18,
+    lightWoolCost: 1,
+    darkWoolCost: 0,
+    primaryHex: '#E8839B',
+    accentHex: '#FFF5F7',
+  },
+  {
+    id: 'bell_collar',
+    ageGroup: 'both',
+    priceCoins: 25,
+    lightWoolCost: 1,
     darkWoolCost: 1,
-    primaryHex: '#F2C54E',
-    accentHex: '#D98E2B',
+    primaryHex: '#9C5144',
+    accentHex: '#F6CF6A',
   },
   {
     id: 'winter_earmuffs',
+    ageGroup: 'both',
     priceCoins: 28,
     lightWoolCost: 2,
     darkWoolCost: 1,
@@ -450,7 +469,26 @@ export const ACCESSORY_CATALOG: AccessoryCatalogItem[] = [
     accentHex: '#FBF8F1',
   },
   {
+    id: 'beret_berry',
+    ageGroup: 'adult',
+    priceCoins: 26,
+    lightWoolCost: 2,
+    darkWoolCost: 1,
+    primaryHex: '#A64662',
+    accentHex: '#F8DCE4',
+  },
+  {
+    id: 'raincoat_yellow',
+    ageGroup: 'adult',
+    priceCoins: 32,
+    lightWoolCost: 2,
+    darkWoolCost: 1,
+    primaryHex: '#F2C54E',
+    accentHex: '#D98E2B',
+  },
+  {
     id: 'heart_cape',
+    ageGroup: 'adult',
     priceCoins: 36,
     lightWoolCost: 2,
     darkWoolCost: 2,
@@ -458,14 +496,40 @@ export const ACCESSORY_CATALOG: AccessoryCatalogItem[] = [
     accentHex: '#EA707E',
   },
   {
-    id: 'bell_collar',
-    priceCoins: 25,
+    id: 'baby_bib',
+    ageGroup: 'lamb',
+    priceCoins: 14,
+    lightWoolCost: 1,
+    darkWoolCost: 0,
+    primaryHex: '#FFFDF7',
+    accentHex: '#F29AB0',
+  },
+  {
+    id: 'baby_bonnet',
+    ageGroup: 'lamb',
+    priceCoins: 16,
+    lightWoolCost: 1,
+    darkWoolCost: 0,
+    primaryHex: '#A8D0E6',
+    accentHex: '#FFFDF7',
+  },
+  {
+    id: 'propeller_cap',
+    ageGroup: 'lamb',
+    priceCoins: 20,
     lightWoolCost: 1,
     darkWoolCost: 1,
-    primaryHex: '#9C5144',
-    accentHex: '#F6CF6A',
+    primaryHex: '#F6CF6A',
+    accentHex: '#DF6558',
   },
 ];
+
+export function canSheepWearAccessory(acc: SheepAccessory, isLamb: boolean): boolean {
+  const def = ACCESSORY_CATALOG.find((a) => a.id === acc);
+  if (!def) return true;
+  if (def.ageGroup === 'both') return true;
+  return isLamb ? def.ageGroup === 'lamb' : def.ageGroup === 'adult';
+}
 
 export interface CollectibleFlowerDef {
   id: CollectibleFlowerId;

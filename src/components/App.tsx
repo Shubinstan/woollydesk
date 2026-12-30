@@ -3,8 +3,10 @@ import { farmSound } from '../audio/soundEngine';
 import { nativeBridge } from '../bridge/nativeBridge';
 import {
   ACCESSORY_CATALOG,
+  canSheepWearAccessory,
   COLLECTIBLE_FLOWERS,
   SHEEP_SHOP_PRICES,
+  SHOP_ITEMS,
   SWEATER_CATALOG,
 } from '../data/catalog';
 import { resolveLanguage, TRANSLATIONS } from '../i18n/translations';
@@ -12,6 +14,7 @@ import {
   applyOfflineCatchup,
   build25DPenFences,
   buildSmoothStarterPaths,
+  canPlaceObjectAt,
   canSheepPairTogether,
   computeSmartPath,
   createInitialFarmState,
@@ -30,6 +33,7 @@ import {
   pickNewSheepName,
   rescueSheepFromMishap,
   ringPastureBell,
+  sanitizePilesAroundStructures,
   spawnWildFlower,
   tickFarmSimulation,
   uid,
@@ -93,8 +97,8 @@ export const App: React.FC = () => {
         if ((saved.settings.language as string) === 'ru') {
           saved.settings.language = 'system';
         }
-        // Smoothly upgrade saves (< v5) without losing user-placed buildings, sheep, or weather/time overrides!
-        if ((saved.version ?? 1) < 5) {
+        // Smoothly upgrade saves (< v6) without losing user-placed buildings, sheep, or weather/time overrides!
+        if ((saved.version ?? 1) < 6) {
           const isOnlinePagesDemo =
             typeof window !== 'undefined' &&
             !window.webkit?.messageHandlers?.woollyNative &&
@@ -111,153 +115,189 @@ export const App: React.FC = () => {
               )
           );
 
-        for (const o of existingObjs) {
-          if (o.itemId === 'tradingPost' && o.pendingCoins === undefined) {
-            o.pendingCoins = 3;
-            o.coinAccumSec = 0;
+          for (const o of existingObjs) {
+            // Strip stale performance.now() timestamps that caused rapid pulsation after reload!
+            delete o.animUntil;
+            if (o.itemId === 'tradingPost' && o.pendingCoins === undefined) {
+              o.pendingCoins = 3;
+              o.coinAccumSec = 0;
+            }
+            // Move starter bottom-left bush away from the pen entrance & bell
+            if (
+              o.itemId === 'decor_bush' &&
+              Math.hypot(o.x - 0.215, o.y - 0.915) < 0.065
+            ) {
+              o.x = 0.138;
+              o.y = 0.912;
+            }
           }
-        }
 
-        const vetObj = existingObjs.find((o) => o.itemId === 'vetClinic');
-        if (!vetObj && (saved.version ?? 1) < 4) {
-          existingObjs.push({
-            id: uid('obj'),
-            itemId: 'vetClinic',
-            category: 'building',
-            x: 0.34,
-            y: 0.38,
-          });
-        }
+          const vetObj = existingObjs.find((o) => o.itemId === 'vetClinic');
+          if (!vetObj && (saved.version ?? 1) < 4) {
+            existingObjs.push({
+              id: uid('obj'),
+              itemId: 'vetClinic',
+              category: 'building',
+              x: 0.34,
+              y: 0.38,
+            });
+          }
 
-        const gardenObj = existingObjs.find((o) => o.itemId === 'gardenPlot');
-        if (!gardenObj && (saved.version ?? 1) < 4) {
-          existingObjs.push({
-            id: uid('obj'),
-            itemId: 'gardenPlot',
-            category: 'utility',
-            x: 0.485,
-            y: 0.445,
-            gardenSlots: [
-              { flowerId: 'meadow_daisy', growth: 0.85, watered: true },
-              { flowerId: 'royal_lavender', growth: 0.45, watered: true },
-              { flowerId: null, growth: 0, watered: false },
-            ],
-          });
-        }
+          const gardenObj = existingObjs.find((o) => o.itemId === 'gardenPlot');
+          if (!gardenObj && (saved.version ?? 1) < 4) {
+            existingObjs.push({
+              id: uid('obj'),
+              itemId: 'gardenPlot',
+              category: 'utility',
+              x: 0.485,
+              y: 0.445,
+              gardenSlots: [
+                { flowerId: 'meadow_daisy', growth: 0.85, watered: true },
+                { flowerId: 'royal_lavender', growth: 0.45, watered: true },
+                { flowerId: null, growth: 0, watered: false },
+              ],
+            });
+          }
 
-        const bellObj = existingObjs.find((o) => o.itemId === 'farmBell');
-        if (!bellObj && (saved.version ?? 1) < 4) {
-          existingObjs.push({
-            id: uid('obj'),
-            itemId: 'farmBell',
-            category: 'utility',
-            x: 0.252,
-            y: 0.9,
-          });
-        } else if (
-          bellObj &&
-          (Math.hypot(bellObj.x - 0.34, bellObj.y - 0.855) < 0.07 ||
-            Math.hypot(bellObj.x - 0.242, bellObj.y - 0.875) < 0.04)
-        ) {
-          bellObj.x = 0.252;
-          bellObj.y = 0.9;
-        }
+          const bellObj = existingObjs.find((o) => o.itemId === 'farmBell');
+          if (!bellObj && (saved.version ?? 1) < 4) {
+            existingObjs.push({
+              id: uid('obj'),
+              itemId: 'farmBell',
+              category: 'utility',
+              x: 0.348,
+              y: 0.884,
+            });
+          } else if (bellObj) {
+            const nearBush = existingObjs.some(
+              (o) =>
+                o.itemId === 'decor_bush' &&
+                Math.hypot(o.x - bellObj.x, o.y - bellObj.y) < 0.082
+            );
+            if (
+              nearBush ||
+              Math.hypot(bellObj.x - 0.252, bellObj.y - 0.9) < 0.05 ||
+              Math.hypot(bellObj.x - 0.242, bellObj.y - 0.875) < 0.05
+            ) {
+              bellObj.x = 0.348;
+              bellObj.y = 0.884;
+            }
+          }
 
-        const migratedSheep = saved.sheep.map((s) => ({
-          ...s,
-          x: Math.min(0.82, Math.max(0.17, s.x)),
-          tx: Math.min(0.82, Math.max(0.17, s.tx)),
-          mishap: null,
-          mishapTimer: 0,
-          shakeTimer: 0,
-          waypoints: [],
-          swimTimer: 0,
-          vetVisitTimer: 0,
-          vetClinicId: null,
-          bandageTimer: s.bandageTimer ?? 0,
-          shelterObjId: null,
-          shelterTimer: 0,
-          isImmortal: isImmortalSheep(s),
-          isNightOwl:
-            s.isNightOwl ??
-            (s.name.toLowerCase() === 'biscuit' || s.personality === 'curious'),
-        }));
+          const migratedSheep = saved.sheep.map((s) => ({
+            ...s,
+            x: Math.min(0.82, Math.max(0.17, s.x)),
+            tx: Math.min(0.82, Math.max(0.17, s.tx)),
+            mishap: null,
+            mishapTimer: 0,
+            shakeTimer: 0,
+            moodBubble: null,
+            moodBubbleTimer: 0,
+            waypoints: [],
+            swimTimer: 0,
+            vetVisitTimer: 0,
+            vetClinicId: null,
+            bandageTimer: s.bandageTimer ?? 0,
+            shelterObjId: null,
+            shelterTimer: 0,
+            isImmortal: isImmortalSheep(s),
+            isNightOwl:
+              s.isNightOwl ??
+              (s.name.toLowerCase() === 'biscuit' || s.personality === 'curious'),
+          }));
 
-        // Enforce Vitalii <-> Diana 100% exclusive soulmate bond & immortality!
-        const vitaliiSheep = migratedSheep.find((s) =>
-          ['vitalii', 'виталий', 'віталій', 'toffee'].includes(
-            s.name.trim().toLowerCase()
-          )
-        );
-        const dianaSheep = migratedSheep.find((s) =>
-          ['diana', 'диана', 'діана', 'clover'].includes(s.name.trim().toLowerCase())
-        );
-        if (vitaliiSheep && dianaSheep) {
-          vitaliiSheep.exclusivePartnerName = dianaSheep.name;
-          dianaSheep.exclusivePartnerName = vitaliiSheep.name;
-          vitaliiSheep.isImmortal = true;
-          dianaSheep.isImmortal = true;
-          vitaliiSheep.partnerId = dianaSheep.id;
-          dianaSheep.partnerId = vitaliiSheep.id;
-          for (const other of migratedSheep) {
-            if (other.id !== vitaliiSheep.id && other.id !== dianaSheep.id) {
-              if (
-                other.partnerId === vitaliiSheep.id ||
-                other.partnerId === dianaSheep.id
-              ) {
-                other.partnerId = undefined;
+          // Enforce Vitalii <-> Diana 100% exclusive soulmate bond & immortality!
+          const vitaliiSheep = migratedSheep.find((s) =>
+            ['vitalii', 'виталий', 'віталій', 'toffee'].includes(
+              s.name.trim().toLowerCase()
+            )
+          );
+          const dianaSheep = migratedSheep.find((s) =>
+            ['diana', 'диана', 'діана', 'clover'].includes(s.name.trim().toLowerCase())
+          );
+          if (vitaliiSheep && dianaSheep) {
+            vitaliiSheep.exclusivePartnerName = dianaSheep.name;
+            dianaSheep.exclusivePartnerName = vitaliiSheep.name;
+            vitaliiSheep.isImmortal = true;
+            dianaSheep.isImmortal = true;
+            vitaliiSheep.partnerId = dianaSheep.id;
+            dianaSheep.partnerId = vitaliiSheep.id;
+            for (const other of migratedSheep) {
+              if (other.id !== vitaliiSheep.id && other.id !== dianaSheep.id) {
+                if (
+                  other.partnerId === vitaliiSheep.id ||
+                  other.partnerId === dianaSheep.id
+                ) {
+                  other.partnerId = undefined;
+                }
               }
             }
           }
+
+          const upgradedFences =
+            !saved.fences || ((saved.version ?? 1) < 4 && saved.fences.length <= 6)
+              ? build25DPenFences()
+              : saved.fences;
+
+          const unlockedAcc = Array.from(
+            new Set<SheepAccessory>([
+              ...(saved.unlockedAccessories ?? []),
+              'scarf_red',
+              'flower_crown',
+              'baby_bib',
+            ])
+          );
+
+          const migrated: FarmState = {
+            ...saved,
+            version: 6,
+            revision: (saved.revision ?? 1) + 1,
+            inventory: saved.inventory ?? {},
+            settings: {
+              ...saved.settings,
+              animalsCanPassAway: true,
+            },
+            pond: freshLayout.pond,
+            fences: upgradedFences,
+            paths:
+              !saved.paths || ((saved.version ?? 1) < 4 && saved.paths.length <= 28)
+                ? buildSmoothStarterPaths()
+                : saved.paths,
+            flowerSeeds: saved.flowerSeeds ?? 4,
+            unlockedAccessories: unlockedAcc,
+            herbarium: saved.herbarium ?? { meadow_daisy: 1 },
+            wildFlowers:
+              saved.wildFlowers && saved.wildFlowers.length > 0
+                ? saved.wildFlowers.slice(0, 2)
+                : freshLayout.wildFlowers,
+            weatherCycle: saved.weatherCycle ?? freshLayout.weatherCycle,
+            cat: saved.cat
+              ? {
+                  ...saved.cat,
+                  pose:
+                    saved.cat.pose === 'vet' || saved.cat.pose === 'house_sleep'
+                      ? 'blep'
+                      : saved.cat.pose,
+                  moodBubble: null,
+                  moodBubbleTimer: 0,
+                  houseObjId: null,
+                  vetClinicId: null,
+                  meowCooldown: 999,
+                }
+              : createMelissaCat(isOnlinePagesDemo),
+            sheep: migratedSheep,
+            objects: existingObjs,
+          };
+          sanitizePilesAroundStructures(migrated);
+          const caughtUp = applyOfflineCatchup(migrated);
+          nativeBridge.saveFarmState(caughtUp, false, true);
+          return caughtUp;
         }
-
-        const upgradedFences =
-          !saved.fences || ((saved.version ?? 1) < 4 && saved.fences.length <= 6)
-            ? build25DPenFences()
-            : saved.fences;
-
-        const migrated: FarmState = {
-          ...saved,
-          version: 5,
-          revision: (saved.revision ?? 1) + 1,
-          settings: {
-            ...saved.settings,
-            animalsCanPassAway: true,
-          },
-          pond: freshLayout.pond,
-          fences: upgradedFences,
-          paths:
-            !saved.paths || ((saved.version ?? 1) < 4 && saved.paths.length <= 28)
-              ? buildSmoothStarterPaths()
-              : saved.paths,
-          flowerSeeds: saved.flowerSeeds ?? 4,
-          unlockedAccessories: saved.unlockedAccessories ?? ['scarf_red', 'flower_crown'],
-          herbarium: saved.herbarium ?? { meadow_daisy: 1 },
-          wildFlowers:
-            saved.wildFlowers && saved.wildFlowers.length > 0
-              ? saved.wildFlowers.slice(0, 2)
-              : freshLayout.wildFlowers,
-          weatherCycle: saved.weatherCycle ?? freshLayout.weatherCycle,
-          cat: saved.cat
-            ? {
-                ...saved.cat,
-                pose:
-                  saved.cat.pose === 'vet' || saved.cat.pose === 'house_sleep'
-                    ? 'blep'
-                    : saved.cat.pose,
-                houseObjId: null,
-                vetClinicId: null,
-                meowCooldown: 25,
-              }
-            : createMelissaCat(isOnlinePagesDemo),
-          sheep: migratedSheep,
-          objects: existingObjs,
-        };
-        const caughtUp = applyOfflineCatchup(migrated);
-        nativeBridge.saveFarmState(caughtUp, false, true);
-        return caughtUp;
-      }
-      return applyOfflineCatchup(saved);
+        for (const o of saved.objects ?? []) {
+          delete o.animUntil;
+        }
+        sanitizePilesAroundStructures(saved);
+        return applyOfflineCatchup(saved);
     }
     } catch {
       // Fallback cleanly to fresh farm if corrupted storage encountered
@@ -403,12 +443,56 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [activeTool, buildAction.kind, selectedSheepId, settingsOpen, shopOpen]);
 
+  const simAccumRef = useRef({ saveSec: 0, uiSec: 0 });
+
+  // Frame-synchronized 60 FPS simulation step (called directly by FarmCanvas when visible)
+  // Zero autonomous animal sounds — animals ONLY vocalize when the player interacts with them!
+  const handleFrameTickSimulation = useCallback(
+    (dt: number) => {
+      const st = stateRef.current;
+      const isBrowserHidden = !nativeBridge.isNativeDesktop() && document.hidden;
+      if (st.paused || isBrowserHidden) return;
+
+      const curT = tRef.current;
+      const ev = tickFarmSimulation(st, dt, {
+        lambBorn: curT.lambBornToast,
+        twinsBorn: curT.twinsBornToast,
+        pairFormed: curT.pairFormedToast,
+        memory: curT.memoryToast,
+        melissaGift: curT.melissaGiftToast,
+        flowerNames: curT.flowers,
+        lambGrewUp: curT.lambGrewUpToast,
+      });
+      if (ev.newSpirits.length > 0) {
+        spiritsRef.current.push(...ev.newSpirits);
+      }
+      let hadToast = false;
+      for (const msg of ev.toasts) {
+        hadToast = true;
+        pushToast(msg);
+      }
+      if (st.memories.length > 100) {
+        st.memories.length = 100;
+      }
+
+      simAccumRef.current.saveSec += dt;
+      simAccumRef.current.uiSec += dt;
+      if (simAccumRef.current.saveSec >= 25 || hadToast) {
+        simAccumRef.current.saveSec = 0;
+        commitMutation(true);
+      } else if (uiPanelsOpenRef.current && simAccumRef.current.uiSec >= 0.45) {
+        simAccumRef.current.uiSec = 0;
+        setRenderTick((n) => (n + 1) % 10000);
+      }
+    },
+    [commitMutation, pushToast]
+  );
+
+  // Ultra-low-power 2s fallback timer ONLY when native desktop is occluded behind fullscreen windows
   useEffect(() => {
     if (urlFlags.panelParam || urlFlags.renderRole === 'wallpaper') return;
 
     let last = performance.now();
-    let saveAccum = 0;
-    let uiRefreshAccum = 0;
     let timerId = 0;
 
     const step = () => {
@@ -417,71 +501,19 @@ export const App: React.FC = () => {
       last = now;
 
       const st = stateRef.current;
-      const isBrowserHidden = !nativeBridge.isNativeDesktop() && document.hidden;
-      const isOcc = occludedRef.current || document.hidden;
-
-      // Never simulate or overwrite localStorage from a hidden background browser tab!
-      if (!st.paused && !isBrowserHidden) {
+      const isNativeOccluded = nativeBridge.isNativeDesktop() && occludedRef.current;
+      if (!st.paused && isNativeOccluded) {
         let remaining = Math.min(2.5, rawDt);
-        let hadToast = false;
-        const curT = tRef.current;
-
         while (remaining > 0.001) {
           const slice = Math.min(0.25, remaining);
           remaining -= slice;
-          const ev = tickFarmSimulation(st, slice, {
-            lambBorn: curT.lambBornToast,
-            twinsBorn: curT.twinsBornToast,
-            pairFormed: curT.pairFormedToast,
-            memory: curT.memoryToast,
-            melissaGift: curT.melissaGiftToast,
-            flowerNames: curT.flowers,
-            lambGrewUp: curT.lambGrewUpToast,
-            mishapStarted: curT.mishapStartedToast,
-            mishapLabels: curT.mishapLabels,
-            vetCheckupDone: curT.vetCheckupDoneToast,
-          });
-          if (ev.newSpirits.length > 0) {
-            spiritsRef.current.push(...ev.newSpirits);
-          }
-          if (ev.bleatLamb && !isOcc) {
-            farmSound.bleat(true);
-          }
-          if (ev.catVocal === 'meow' && !isOcc) {
-            farmSound.meow(true);
-          } else if (ev.catVocal === 'purr' && !isOcc) {
-            farmSound.purr();
-          }
-          if (ev.vetDone && !isOcc) {
-            farmSound.chime();
-          }
-          for (const msg of ev.toasts) {
-            hadToast = true;
-            pushToast(msg);
-          }
-        }
-
-        if (st.memories.length > 100) {
-          st.memories.length = 100;
-        }
-
-        saveAccum += rawDt;
-        uiRefreshAccum += rawDt;
-
-        if (saveAccum >= 25 || hadToast) {
-          saveAccum = 0;
-          commitMutation(true);
-        } else if (uiPanelsOpenRef.current && uiRefreshAccum >= 0.5) {
-          uiRefreshAccum = 0;
-          setRenderTick((n) => (n + 1) % 10000);
+          handleFrameTickSimulation(slice);
         }
       }
-
-      const nextDelay = st.paused ? 1000 : isOcc ? 2000 : 250;
-      timerId = window.setTimeout(step, nextDelay);
+      timerId = window.setTimeout(step, 2000);
     };
 
-    timerId = window.setTimeout(step, 250);
+    timerId = window.setTimeout(step, 2000);
     const onBeforeUnload = () => {
       if (nativeBridge.isNativeDesktop() || !document.hidden) {
         nativeBridge.saveFarmState(stateRef.current, false);
@@ -493,7 +525,7 @@ export const App: React.FC = () => {
       window.clearTimeout(timerId);
       window.removeEventListener('pagehide', onBeforeUnload);
     };
-  }, [commitMutation, pushToast, urlFlags.panelParam, urlFlags.renderRole]);
+  }, [handleFrameTickSimulation, urlFlags.panelParam, urlFlags.renderRole]);
 
   const season = getActiveSeason(farmState);
   const weather = getActiveWeather(farmState, season);
@@ -624,8 +656,8 @@ export const App: React.FC = () => {
     st.cat.purrTimer = 50;
     st.cat.pose = Math.random() < 0.35 ? 'sprawl' : 'blep';
     st.cat.stateTimer = 4.5;
-    st.cat.moodBubble = Math.random() < 0.5 ? 'мур~ ♥' : 'мяу~ ♪';
-    st.cat.moodBubbleTimer = 2.8;
+    st.cat.moodBubble = null;
+    st.cat.moodBubbleTimer = 0;
     farmSound.purrMeow();
 
     // Rarer, special chance for Melissa to gift a Melissa Blossom when affectionately petted!
@@ -636,12 +668,9 @@ export const App: React.FC = () => {
     ) {
       st.cat.flowerGiftCooldown = 240;
       spawnWildFlower(st, 'melissa_blossom', st.cat.x + 0.035, st.cat.y + 0.015);
-      pushToast(
-        tRef.current.melissaGiftToast(st.cat.name, tRef.current.flowers.melissa_blossom.name)
-      );
     }
     commitMutation(true);
-  }, [commitMutation, pushToast]);
+  }, [commitMutation]);
 
   const handleRescueSheep = useCallback(
     (sheepId: string) => {
@@ -649,13 +678,14 @@ export const App: React.FC = () => {
       const sh = st.sheep.find((s) => s.id === sheepId);
       if (!sh || !sh.mishap) return;
       if (rescueSheepFromMishap(st, sh)) {
+        sh.moodBubble = null;
+        sh.moodBubbleTimer = 0;
         farmSound.chime();
         farmSound.bleat(sh.ageYears < 1);
-        pushToast(tRef.current.mishapSavedToast(sh.name));
         commitMutation(true);
       }
     },
-    [commitMutation, pushToast]
+    [commitMutation]
   );
 
   const handleEncourageRomance = useCallback(
@@ -702,10 +732,8 @@ export const App: React.FC = () => {
       partner.hopTimer = 0.55;
       sh.happiness = 100;
       partner.happiness = 100;
-      sh.moodBubble = '💕';
-      sh.moodBubbleTimer = 4.0;
-      partner.moodBubble = '💕';
-      partner.moodBubbleTimer = 4.0;
+      sh.moodBubble = null;
+      partner.moodBubble = null;
 
       const ewe = sh.gender === 'ewe' ? sh : partner;
       if (
@@ -732,8 +760,8 @@ export const App: React.FC = () => {
       sh.activity = 'happy';
       sh.stateTimer = 1.4;
       sh.happiness = Math.min(100, sh.happiness + 8);
-      sh.moodBubble = '♥';
-      sh.moodBubbleTimer = 2.6;
+      sh.moodBubble = null;
+      sh.moodBubbleTimer = 0;
       farmSound.chime();
       farmSound.bleat(sh.ageYears < 1);
       commitMutation(true);
@@ -756,11 +784,10 @@ export const App: React.FC = () => {
       sh.hopTimer = 0.6;
       sh.activity = 'happy';
       sh.stateTimer = 1.8;
-      sh.moodBubble = '♥';
-      sh.moodBubbleTimer = 3.0;
+      sh.moodBubble = null;
+      sh.moodBubbleTimer = 0;
       if (sh.mishap === 'sneezing_cold') {
         rescueSheepFromMishap(st, sh);
-        pushToast(tRef.current.mishapSavedToast(sh.name));
       }
       farmSound.crunch();
       farmSound.bleat(sh.ageYears < 1);
@@ -770,7 +797,7 @@ export const App: React.FC = () => {
       }
       commitMutation(true);
     },
-    [commitMutation, pushToast]
+    [commitMutation]
   );
 
   const handleShearSheep = useCallback(
@@ -801,31 +828,36 @@ export const App: React.FC = () => {
     [commitMutation, pushToast]
   );
 
-  const handleCycleSweater = useCallback(
-    (sheepId: string) => {
+  const handleSelectSweater = useCallback(
+    (sheepId: string, sweater: SweaterColor | null) => {
       const st = stateRef.current;
       const sh = st.sheep.find((s) => s.id === sheepId);
-      if (!sh || sh.ageYears < 1) return;
-      const options: Array<SweaterColor | null> = [null, ...st.unlockedSweaters];
-      const idx = options.indexOf(sh.sweater);
-      sh.sweater = options[(idx + 1) % options.length];
-      sh.hopTimer = 0.52;
+      if (!sh) return;
+      if (sweater !== null && (sh.ageYears < 1 || !st.unlockedSweaters.includes(sweater))) {
+        return;
+      }
+      sh.sweater = sweater;
+      sh.hopTimer = 0.48;
       farmSound.chime();
       commitMutation(true);
     },
     [commitMutation]
   );
 
-  const handleCycleAccessory = useCallback(
-    (sheepId: string) => {
+  const handleSelectAccessory = useCallback(
+    (sheepId: string, accessory: SheepAccessory | null) => {
       const st = stateRef.current;
       const sh = st.sheep.find((s) => s.id === sheepId);
       if (!sh) return;
-      const list = st.unlockedAccessories ?? [];
-      const options: Array<SheepAccessory | null> = [null, ...list];
-      const idx = options.indexOf(sh.accessory ?? null);
-      sh.accessory = options[(idx + 1) % options.length];
-      sh.hopTimer = 0.52;
+      if (
+        accessory !== null &&
+        (!(st.unlockedAccessories ?? []).includes(accessory) ||
+          !canSheepWearAccessory(accessory, sh.ageYears < 1))
+      ) {
+        return;
+      }
+      sh.accessory = accessory;
+      sh.hopTimer = 0.48;
       farmSound.chime();
       commitMutation(true);
     },
@@ -866,10 +898,9 @@ export const App: React.FC = () => {
           commitMutation(true);
         }
       } else if (obj.itemId === 'farmBell') {
-        // Call all sheep home right into the pen (auto-opens gate if closed & navigates around corners!)
+        // Call all sheep briskly right into the pen (pure bell chime + visual homing trot, zero text!)
         farmSound.bell();
         ringPastureBell(st);
-        pushToast(tRef.current.bellCalledToast);
         commitMutation(true);
       } else if (obj.itemId === 'tradingPost') {
         // 1-Click Trading Post: collect passive stall earnings + sell stored wool at +35% bonus!
@@ -889,7 +920,6 @@ export const App: React.FC = () => {
           commitMutation(true);
         } else {
           farmSound.chime();
-          pushToast(tRef.current.tradingPostOpenedToast);
           setShopTab('trade');
           if (!nativeBridge.requestFloatingPanel('shop', 'trade', stateRef.current)) {
             setShopOpen(true);
@@ -904,10 +934,10 @@ export const App: React.FC = () => {
           sh.health = 100;
           sh.happiness = Math.min(100, sh.happiness + 12);
           sh.neglectSeconds = 0;
-          sh.moodBubble = '✚';
-          sh.moodBubbleTimer = 2.8;
+          sh.hopTimer = 0.45;
+          sh.moodBubble = null;
+          sh.moodBubbleTimer = 0;
         }
-        pushToast(tRef.current.vetHealedToast);
         commitMutation(true);
       } else if (obj.itemId === 'gardenPlot') {
         if (!obj.gardenSlots) {
@@ -968,34 +998,32 @@ export const App: React.FC = () => {
       outcome: ReturnType<typeof dropAnimalAt>
     ) => {
       const st = stateRef.current;
-      const name =
-        kind === 'cat'
-          ? st.cat?.name ?? 'Melissa'
-          : st.sheep.find((s) => s.id === id)?.name ?? 'Sheep';
+      const isLamb =
+        kind === 'sheep'
+          ? (st.sheep.find((s) => s.id === id)?.ageYears ?? 1.5) < 1
+          : false;
 
+      // Pure subtle interactive foley & animations — ZERO text notifications!
       if (outcome === 'swim') {
         farmSound.splash();
-        farmSound.bleat(false);
-        pushToast(tRef.current.sheepSwimToast(name));
+        farmSound.bleat(isLamb);
       } else if (outcome === 'cat_water_panic') {
         farmSound.splash();
         farmSound.catStartledMeow();
-        pushToast(tRef.current.catWaterPanicToast(name));
       } else if (outcome === 'vet') {
         farmSound.chime();
-        pushToast(tRef.current.vetCheckupStartedToast(name));
       } else if (outcome === 'cat_house') {
         farmSound.purr();
       } else if (outcome === 'sheep_house') {
         farmSound.chime();
-        farmSound.bleat(false);
+        farmSound.bleat(isLamb);
       } else if (outcome === 'drink') {
-        farmSound.splash();
+        farmSound.lapWater();
       } else if (outcome === 'eat') {
         farmSound.crunch();
       }
     },
-    [pushToast]
+    []
   );
 
   const handlePlantGardenSlot = useCallback(
@@ -1214,10 +1242,147 @@ export const App: React.FC = () => {
         window.close();
         return;
       }
+      setShopOpen(false);
+      setSettingsOpen(false);
+      setSelectedSheepId(null);
       setBuildAction(act);
       setActiveTool('hand');
     },
     [urlFlags.panelParam]
+  );
+
+  // Buy an item directly into saved Inventory & immediately enter placement mode
+  // (if the user cancels placement with Esc / Done, the item stays safely in Inventory!)
+  const handlePurchaseToInventoryAndPlace = useCallback(
+    (
+      itemId: string,
+      category: (typeof SHOP_ITEMS)[number]['category'],
+      priceCoins: number
+    ) => {
+      const st = stateRef.current;
+      if (st.coins < priceCoins) return;
+      st.coins -= priceCoins;
+      if (!st.inventory) st.inventory = {};
+      st.inventory[itemId] = (st.inventory[itemId] ?? 0) + 1;
+      farmSound.coin();
+      commitMutation(true);
+      handleStartBuild({ kind: 'place', itemId, category });
+    },
+    [commitMutation, handleStartBuild]
+  );
+
+  const handlePlaceFromInventory = useCallback(
+    (itemId: string, category: (typeof SHOP_ITEMS)[number]['category']) => {
+      const st = stateRef.current;
+      if ((st.inventory?.[itemId] ?? 0) <= 0) return;
+      handleStartBuild({ kind: 'place', itemId, category });
+    },
+    [handleStartBuild]
+  );
+
+  const handlePlaceBuildingFromBuildMode = useCallback(
+    (
+      itemId: string,
+      category: PlacedObject['category'],
+      nx: number,
+      ny: number,
+      keepPlacing: boolean
+    ): string | null => {
+      const st = stateRef.current;
+      const cat = SHOP_ITEMS.find((i) => i.id === itemId);
+      if (!cat) return null;
+
+      if (!canPlaceObjectAt(st, itemId, nx, ny)) {
+        pushToast(tRef.current.cantPlaceOverlap);
+        return null;
+      }
+
+      if (!st.inventory) st.inventory = {};
+      const invCount = st.inventory[itemId] ?? 0;
+      if (invCount > 0) {
+        if (invCount <= 1) {
+          delete st.inventory[itemId];
+        } else {
+          st.inventory[itemId] = invCount - 1;
+        }
+      } else {
+        if (st.coins < cat.priceCoins) return null;
+        st.coins -= cat.priceCoins;
+      }
+
+      const newId = uid('obj');
+      st.objects.push({
+        id: newId,
+        itemId: cat.id,
+        category,
+        x: nx,
+        y: ny,
+        supply: cat.id === 'waterTrough' ? 90 : cat.id === 'hayFeeder' ? 12 : undefined,
+        pendingCoins: cat.id === 'tradingPost' ? 3 : undefined,
+        coinAccumSec: 0,
+        gardenSlots:
+          cat.id === 'gardenPlot'
+            ? [
+                { flowerId: null, growth: 0, watered: false },
+                { flowerId: null, growth: 0, watered: false },
+                { flowerId: null, growth: 0, watered: false },
+              ]
+            : undefined,
+      });
+
+      sanitizePilesAroundStructures(st);
+      farmSound.chime();
+      commitMutation(true);
+
+      const remainingInv = st.inventory[itemId] ?? 0;
+      if (!keepPlacing && remainingInv <= 0) {
+        setBuildAction({ kind: 'none' });
+      }
+      return newId;
+    },
+    [commitMutation, pushToast]
+  );
+
+  const handleStoreObjectToInventory = useCallback(
+    (obj: PlacedObject) => {
+      const st = stateRef.current;
+      st.objects = st.objects.filter((o) => o.id !== obj.id);
+
+      // Gently release any animal resting inside this building back onto the grass
+      for (const sh of st.sheep) {
+        if (sh.shelterObjId === obj.id || sh.vetClinicId === obj.id) {
+          sh.shelterObjId = null;
+          sh.shelterTimer = 0;
+          sh.vetClinicId = null;
+          sh.vetVisitTimer = 0;
+          sh.activity = 'idle';
+          sh.x = obj.x;
+          sh.y = Math.min(0.91, obj.y + 0.02);
+          sh.tx = sh.x;
+          sh.ty = sh.y;
+        }
+      }
+      if (
+        st.cat &&
+        (st.cat.houseObjId === obj.id || st.cat.vetClinicId === obj.id)
+      ) {
+        st.cat.houseObjId = null;
+        st.cat.houseTimer = 0;
+        st.cat.vetClinicId = null;
+        st.cat.vetVisitTimer = 0;
+        st.cat.pose = 'blep';
+        st.cat.x = obj.x;
+        st.cat.y = Math.min(0.91, obj.y + 0.02);
+        st.cat.tx = st.cat.x;
+        st.cat.ty = st.cat.y;
+      }
+
+      if (!st.inventory) st.inventory = {};
+      st.inventory[obj.itemId] = (st.inventory[obj.itemId] ?? 0) + 1;
+      farmSound.chime();
+      commitMutation(true);
+    },
+    [commitMutation]
   );
 
   const handleResetFarm = useCallback(() => {
@@ -1248,6 +1413,8 @@ export const App: React.FC = () => {
         onBuySweater={handleBuySweater}
         onUnlockAccessory={handleUnlockAccessory}
         onBuyStars={handleBuyStars}
+        onPurchaseToInventoryAndPlace={handlePurchaseToInventoryAndPlace}
+        onPlaceFromInventory={handlePlaceFromInventory}
         onStartBuild={handleStartBuild}
         onFocusSheep={(id) => {
           nativeBridge.broadcastCommand('FOCUS_SHEEP', id);
@@ -1312,22 +1479,14 @@ export const App: React.FC = () => {
         onClickObject={(obj) => handleClickObject(obj)}
         onShootingStarWish={handleShootingStarWish}
         onStateMutated={() => commitMutation(true)}
+        onTickSimulation={handleFrameTickSimulation}
         onHoverInteractiveChange={(interactive) => {
           entityHoverRef.current = interactive;
           syncClickThrough();
         }}
-        onPushToast={pushToast}
-        onExitPlaceBuildMode={() => setBuildAction({ kind: 'none' })}
+        onPlaceBuildingFromBuildMode={handlePlaceBuildingFromBuildMode}
+        onStoreObjectToInventory={handleStoreObjectToInventory}
         onAnimalDropped={handleAnimalDropped}
-        dropHints={{
-          swim: t.dropSwim,
-          cat_water: t.dropCatWater,
-          drink: t.dropDrink,
-          eat: t.dropEat,
-          vet: t.dropVet,
-          cat_house: t.dropCatHouse,
-          sheep_house: t.dropSheepHouse,
-        }}
       />
 
       {isWebSimulator && (
@@ -1371,6 +1530,7 @@ export const App: React.FC = () => {
           edge={farmState.settings.buttonsEdge}
           yRatio={farmState.settings.buttonsYRatio}
           activeTool={activeTool}
+          buildAction={buildAction}
           closeSignal={outsideClickSeq}
           t={t}
           onSelectTool={(tl) => {
@@ -1379,6 +1539,7 @@ export const App: React.FC = () => {
             setShopOpen(false);
             setSettingsOpen(false);
           }}
+          onStartBuild={handleStartBuild}
           onOpenShopTab={handleOpenShopTab}
           onOpenSettings={handleOpenSettings}
           onDockPositionChange={(edge, yRatio) =>
@@ -1450,8 +1611,9 @@ export const App: React.FC = () => {
           onRescue={() => handleRescueSheep(selectedSheep.id)}
           onEncourageRomance={() => handleEncourageRomance(selectedSheep.id)}
           onShear={() => handleShearSheep(selectedSheep.id)}
-          onCycleSweater={() => handleCycleSweater(selectedSheep.id)}
-          onCycleAccessory={() => handleCycleAccessory(selectedSheep.id)}
+          onSelectSweater={(sw) => handleSelectSweater(selectedSheep.id, sw)}
+          onSelectAccessory={(acc) => handleSelectAccessory(selectedSheep.id, acc)}
+          onOpenWardrobeShop={() => handleOpenShopTab('holiday')}
           onGiveTreat={() => handleGiveTreat(selectedSheep.id)}
           onRename={(nm) => handleRenameSheep(selectedSheep.id, nm)}
           onClose={() => setSelectedSheepId(null)}
@@ -1484,6 +1646,8 @@ export const App: React.FC = () => {
           onBuySweater={handleBuySweater}
           onUnlockAccessory={handleUnlockAccessory}
           onBuyStars={handleBuyStars}
+          onPurchaseToInventoryAndPlace={handlePurchaseToInventoryAndPlace}
+          onPlaceFromInventory={handlePlaceFromInventory}
           onStartBuild={handleStartBuild}
           onFocusSheep={(id) => {
             setSelectedSheepId(id);

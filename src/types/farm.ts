@@ -30,7 +30,10 @@ export type SheepAccessory =
   | 'raincoat_yellow'
   | 'winter_earmuffs'
   | 'heart_cape'
-  | 'bell_collar';
+  | 'bell_collar'
+  | 'baby_bib'
+  | 'baby_bonnet'
+  | 'propeller_cap';
 
 export type SheepActivity =
   | 'idle'
@@ -377,6 +380,9 @@ export interface FarmState {
   // Herbarium flower collection: counts of each discovered flower
   herbarium?: Partial<Record<CollectibleFlowerId, number>>;
   wildFlowers?: WildFlowerSpawn[];
+
+  // Stored & unplaced buildings/utilities/decor in player's inventory
+  inventory?: Partial<Record<string, number>>;
 
   // Dynamic living weather cycle
   weatherCycle?: DynamicWeatherState;
